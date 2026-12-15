@@ -2,40 +2,48 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, ChevronDown, MapPin, X } from 'lucide-react'
-import { DISTRICTS, money, range, type Brief } from './data'
-import { MORE_BRIEFS } from './market-data'
-import PreviewChip from './PreviewChip'
+import { useAuth } from '@/lib/auth-context'
+import { requestOtpCode } from '@/lib/supabase/auth'
+import CodeEntry from './CodeEntry'
+import { OUTWARD, isFlat, problem, sceneFor, type Buyer } from './briefs'
+import { money, range } from './data'
 import { SCENES } from './scenes'
 
-const OUTWARD = /^([A-Z]{1,2}[0-9][A-Z0-9]?)(\s*[0-9][A-Z]{2})?$/
 const HERE = '/market'
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const BEDS: string[][] = [['0', 'Any'], ['1', '1 bed'], ['2', '2 bed'], ['3', '3 bed'], ['4', '4 bed'], ['5', '5+ bed']]
 const TYPES: string[][] = [['any', 'Any'], ['house', 'House'], ['flat', 'Flat']]
 const PRICES = [300000, 400000, 500000, 600000, 700000, 800000, 900000, 1000000, 1250000, 1500000]
 
-/** '3–4 bed' → [3, 4] */
-export const bedRange = (beds: string) => {
-  const m = beds.match(/(\d)(?:\D+(\d))?/)
-  const min = m ? Number(m[1]) : 0
-  return [min, m?.[2] ? Number(m[2]) : min]
-}
-export const isFlat = (type: string) => /flat|maisonette/i.test(type)
+/**
+ * The buyers looking in one postcode district. `buyers` is null when the list could not be read,
+ * `popular` are districts with buyers in them to suggest, and `open` is a buyer to show first.
+ */
+export default function Market({
+  code,
+  invalid,
+  buyers,
+  popular,
+  open,
+}: {
+  code?: string
+  invalid: boolean
+  buyers: Buyer[] | null
+  popular: string[]
+  open?: string
+}) {
+  useEffect(() => {
+    if (!code || !buyers) return
+    import('@/lib/analytics').then(({ analytics }) => analytics.marketPageViewed(code, buyers.length)).catch(() => {})
+  }, [code, buyers])
 
-export default function Market({ query }: { query: string }) {
-  const parsed = query.trim().toUpperCase().match(OUTWARD)
-  const code = parsed?.[1]
-  const index = DISTRICTS.findIndex((d) => d.code === code)
-  return (
-    <>
-      {index === -1 ? <Start code={code} invalid={Boolean(query.trim()) && !parsed} /> : <Results index={index} />}
-      <PreviewBar code={index === -1 ? undefined : code} />
-    </>
-  )
+  if (code && buyers && buyers.length > 0) return <Results code={code} buyers={buyers} open={open} />
+  return <Start code={code} invalid={invalid} failed={buyers === null} popular={popular} />
 }
 
 /* ---------- The photograph at the top of the page, with the words in its mist ---------- */
@@ -103,19 +111,27 @@ export function Lookup({ initial = '', warn }: { initial?: string; warn?: string
 }
 
 /* ---------- No postcode yet, or one nobody has posted a brief for ---------- */
-function Start({ code, invalid }: { code?: string; invalid: boolean }) {
+function Start({ code, invalid, failed, popular }: { code?: string; invalid: boolean; failed: boolean; popular: string[] }) {
   return (
     <section className="mk-head">
-      <Head scene={0} tall>
-        {code ? (
+      <Head scene={code ? sceneFor(code) : 0} tall>
+        {code && failed ? (
+          <>
+            <p className="mk-where">
+              <span className="code mono">{code}</span>
+            </p>
+            <h1 className="display">We couldn&rsquo;t load the buyers just now</h1>
+            <p className="ban-sub">Something went wrong on our side. Please try again in a moment.</p>
+          </>
+        ) : code ? (
           <>
             <p className="mk-where">
               <span className="code mono">{code}</span>
             </p>
             <h1 className="display">No buyers have posted a brief for {code} yet</h1>
             <p className="ban-sub">
-              This preview only has sample buyers for {DISTRICTS.map((d) => d.code).join(', ')}. Try one of those, or look
-              up another postcode.
+              New briefs are posted all the time, so it&rsquo;s worth looking again soon. You can also try a neighbouring
+              postcode.
             </p>
           </>
         ) : (
@@ -127,51 +143,54 @@ function Start({ code, invalid }: { code?: string; invalid: boolean }) {
             </p>
           </>
         )}
-        <Lookup warn={invalid ? 'Enter a UK postcode, like SW11 or SW11 6QT' : undefined} />
-        <div className="tries">
-          <span>Try</span>
-          {DISTRICTS.map((d) => (
-            <Link key={d.code} className="try mono" href={`${HERE}?postcode=${d.code}`}>
-              {d.code}
-            </Link>
-          ))}
-        </div>
+        <Lookup initial={code && failed ? code : ''} warn={invalid ? 'Enter a UK postcode, like SW11 or SW11 6QT' : undefined} />
+        {popular.length > 0 && (
+          <div className="tries">
+            <span>Buyers are looking in</span>
+            {popular
+              .filter((p) => p !== code)
+              .map((p) => (
+                <Link key={p} className="try mono" href={`${HERE}?postcode=${p}`}>
+                  {p}
+                </Link>
+              ))}
+          </div>
+        )}
       </Head>
     </section>
   )
 }
 
 /* ---------- The buyers looking in one district ---------- */
-function Results({ index }: { index: number }) {
-  const district = DISTRICTS[index]
-  const briefs = useMemo(() => [...district.briefs, ...(MORE_BRIEFS[district.code] ?? [])], [district])
+function Results({ code, buyers: briefs, open }: { code: string; buyers: Buyer[]; open?: string }) {
+  const scene = SCENES[sceneFor(code)]
+  const opened = briefs.find((b) => b.id === open)
 
   const [beds, setBeds] = useState('0')
   const [type, setType] = useState('any')
   const [price, setPrice] = useState(0)
-  const [selectedId, setSelectedId] = useState(briefs[0].id)
-  const [sheet, setSheet] = useState(false)
+  const [selectedId, setSelectedId] = useState((opened ?? briefs[0]).id)
+  // a buyer asked for by name opens straight away, which on a phone means the sheet is up
+  const [sheet, setSheet] = useState(Boolean(opened))
 
   // every budget is drawn on one shared scale, so the bars can be compared down the list
   const lo = Math.min(...briefs.map((b) => b.min))
   const hi = Math.max(...briefs.map((b) => b.max))
   const from = Math.floor(lo / 50000) * 50000
-  const to = Math.ceil(hi / 50000) * 50000
+  const to = Math.max(Math.ceil(hi / 50000) * 50000, from + 50000)
   const at = (value: number) => ((value - from) / (to - from)) * 100
-  const free = briefs.filter((b) => b.position !== 'Property to sell').length
 
   const shown = briefs.filter((b) => {
-    const [bedMin, bedMax] = bedRange(b.beds)
     const n = Number(beds)
     return (
-      (n === 0 || (n === 5 ? bedMax >= 5 : bedMin <= n && bedMax >= n)) &&
-      (type === 'any' || (type === 'flat') === isFlat(b.type)) &&
+      (n === 0 || (n === 5 ? b.bedMax >= 5 : b.bedMin <= n && b.bedMax >= n)) &&
+      (type === 'any' || b.kind === 'any' || b.kind === 'other' || (type === 'flat') === isFlat(b.kind)) &&
       (price === 0 || b.max >= price)
     )
   })
   const filtered = beds !== '0' || type !== 'any' || price !== 0
   const selected = shown.find((b) => b.id === selectedId) ?? shown[0]
-  const spot = selected ? SCENES[index].tags[briefs.indexOf(selected) % SCENES[index].tags.length] : [50, 75]
+  const spot = selected ? scene.tags[briefs.indexOf(selected) % scene.tags.length] : [50, 75]
 
   const clear = () => {
     setBeds('0')
@@ -195,19 +214,19 @@ function Results({ index }: { index: number }) {
   return (
     <>
       <section className="mk-head">
-        <Head scene={index}>
+        <Head scene={sceneFor(code)}>
           <p className="mk-where">
-            <span className="code mono">{district.code}</span>
-            {district.name}, {district.city}
+            <span className="code mono">{code}</span>
           </p>
           <h1 className="display">
-            {briefs.length} buyers are looking in {district.name}
+            {briefs.length === 1 ? '1 buyer is' : `${briefs.length} buyers are`} looking in {code}
           </h1>
           <p className="ban-sub">
-            Their budgets run from {money(lo)} to {money(hi)}, and {free} of them have nothing to sell first. Pick one to
-            read their brief and write to them.
+            {briefs.length === 1
+              ? `Their budget is ${range(lo, hi)}. Read their brief and write to them.`
+              : `Their budgets run from ${money(lo)} to ${money(hi)}. Pick one to read their brief and write to them.`}
           </p>
-          <Lookup initial={district.code} />
+          <Lookup initial={code} />
         </Head>
 
       </section>
@@ -223,7 +242,7 @@ function Results({ index }: { index: number }) {
           options={[['0', 'Any price'], ...PRICES.filter((p) => p <= hi).map((p) => [String(p), money(p)])]}
         />
         <p className="mk-count" aria-live="polite">
-          <b className="tnum">{filtered ? `${shown.length} of ${briefs.length}` : briefs.length}</b> buyers
+          <b className="tnum">{filtered ? `${shown.length} of ${briefs.length}` : briefs.length}</b> {briefs.length === 1 ? 'buyer' : 'buyers'}
           {filtered && (
             <button type="button" onClick={clear}>
               Clear
@@ -246,7 +265,7 @@ function Results({ index }: { index: number }) {
 
           {shown.length === 0 ? (
             <div className="mk-none">
-              <p>No buyers in {district.code} match those filters</p>
+              <p>No buyers in {code} match those filters</p>
               <button type="button" className="btn btn-quiet btn-sm" onClick={clear}>
                 Clear filters
               </button>
@@ -266,7 +285,7 @@ function Results({ index }: { index: number }) {
                   >
                     <span className="m-row-budget">
                       <b className="display tnum">{range(b.min, b.max)}</b>
-                      <small>{b.position}</small>
+                      <small>{b.timing}</small>
                     </span>
                     <span className="m-row-want">
                       <span>
@@ -311,7 +330,7 @@ function Results({ index }: { index: number }) {
               {/* a window onto the district's streets, with this buyer standing on one of the roofs */}
               <div className="m-photo" aria-hidden="true">
                 <img
-                  src={`/preview/${SCENES[index].photo}-1440.jpg`}
+                  src={`/preview/${scene.photo}-1440.jpg`}
                   alt=""
                   loading="lazy"
                   style={{ transform: `translate(${-spot[0]}%, ${-spot[1]}%)` }}
@@ -334,11 +353,10 @@ function Results({ index }: { index: number }) {
                   <span className="m-when">Posted {selected.posted.toLowerCase()}</span>
                 </div>
                 <div className="m-budget display tnum">{range(selected.min, selected.max)}</div>
-                <div className="m-kind">
-                  {selected.beds} · {selected.type} · {selected.position}
-                </div>
+                <div className="m-kind">{[selected.beds, selected.type, selected.timing].filter(Boolean).join(' · ')}</div>
                 <p className="m-note">&ldquo;{selected.note}&rdquo;</p>
-                <Compose />
+                {selected.wants && <p className="m-wants">Would like: {selected.wants.toLowerCase()}</p>}
+                <Compose buyer={selected} />
               </div>
             </aside>
           </>
@@ -348,19 +366,88 @@ function Results({ index }: { index: number }) {
   )
 }
 
-/** The message form. In this preview it sends nothing. */
-export function Compose() {
+/**
+ * The message form. A homeowner writes to one buyer; if they aren't signed in, the email they give is confirmed
+ * with a code first, which also signs them in. The message is kept in the buyer's inbox and they are emailed.
+ */
+export function Compose({ buyer }: { buyer: Buyer }) {
+  const { user } = useAuth()
   const [message, setMessage] = useState('')
   const [email, setEmail] = useState('')
-  const [sent, setSent] = useState(false)
+  const [stage, setStage] = useState<'write' | 'code' | 'sent'>('write')
+  const [busy, setBusy] = useState(false)
+  const [emailed, setEmailed] = useState(false)
+  const [error, setError] = useState('')
+  const from = user?.email ?? email.trim()
 
-  if (sent) {
+  const send = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const { createContact } = await import('@/lib/supabase/queries')
+      await createContact({ buyer_request_id: buyer.id, seller_email: from, message: message.trim(), status: 'pending' })
+    } catch (err) {
+      const duplicate = typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505'
+      setError(duplicate ? 'You’ve already written to this buyer. They can reply to you by email.' : problem(err, 'Your message couldn’t be sent. Please try again in a moment'))
+      setStage('write')
+      setBusy(false)
+      return
+    }
+    // the buyer is told by email. The message is already in their inbox, so a failure here doesn't lose it
+    try {
+      const told = await fetch('/api/send-notification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ buyerRequestId: buyer.id, sellerEmail: from, message: message.trim() }),
+      })
+      setEmailed(told.ok)
+      const { analytics } = await import('@/lib/analytics')
+      analytics.sellerContacted({ buyer_request_id: buyer.id, budget_min: buyer.min, budget_max: buyer.max })
+    } catch {
+      // nothing the homeowner can do about it
+    }
+    setBusy(false)
+    setStage('sent')
+  }
+
+  const onSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    if (message.trim().length < 10) return setError('Write a little more, so the buyer knows what you’re offering')
+    if (user) return send()
+    if (!EMAIL.test(email.trim())) return setError('Enter your email address, so the buyer can reply to you')
+    setBusy(true)
+    setError('')
+    try {
+      await requestOtpCode(email.trim())
+      setStage('code')
+    } catch (err) {
+      setError(problem(err, 'We couldn’t send your code. Please try again in a moment'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (stage === 'sent') {
     return (
-      <div className="m-sent">
+      <div className="m-sent" role="status">
         <p>
-          <b>Nothing was sent.</b> This is a design preview with sample buyers, so the message stops here.
+          <b>Your message has been sent.</b>{' '}
+          {emailed ? 'We’ve emailed the buyer, and it’s waiting in their NestFinder inbox.' : 'It’s waiting in the buyer’s NestFinder inbox.'}{' '}
+          If they&rsquo;re interested they&rsquo;ll reply to you at {from}.
         </p>
-        <button type="button" className="btn btn-quiet btn-sm" onClick={() => setSent(false)}>
+      </div>
+    )
+  }
+
+  if (stage === 'code') {
+    return (
+      <div className="m-compose m-confirm">
+        <p>
+          <b>Confirm your email to send it.</b> We&rsquo;ve sent an 8-digit code to {email.trim()}.
+        </p>
+        <CodeEntry email={email.trim()} action="Send message" onDone={send} />
+        <button type="button" className="btn btn-quiet btn-sm" onClick={() => setStage('write')}>
           Back to the message
         </button>
       </div>
@@ -368,31 +455,48 @@ export function Compose() {
   }
 
   return (
-    <form
-      className="m-compose"
-      onSubmit={(e) => {
-        e.preventDefault()
-        setSent(true)
-      }}
-    >
+    <form className="m-compose" onSubmit={onSubmit} noValidate>
       <label>
         <span>Message this buyer</span>
         <textarea
           rows={4}
-          required
+          maxLength={2000}
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
+          onChange={(e) => {
+            setMessage(e.target.value)
+            if (error) setError('')
+          }}
           placeholder="Tell them about your home: where it is, how many bedrooms, and when you might sell"
         />
       </label>
-      <label>
-        <span>Your email address</span>
-        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-      </label>
+      {!user && (
+        <label>
+          <span>Your email address</span>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (error) setError('')
+            }}
+            placeholder="you@example.com"
+            autoComplete="email"
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </label>
+      )}
+      {error && (
+        <p className="bf-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="m-send">
-        <p>Used to connect you with this buyer</p>
-        <button className="btn btn-ink" type="submit">
-          Send message
+        <p>{user ? `The buyer can reply to you at ${user.email}` : 'We’ll email you a code to confirm it’s you. The buyer replies to this address'}</p>
+        <button className="btn btn-ink" type="submit" disabled={busy}>
+          {busy ? 'Sending' : 'Send message'}
         </button>
       </div>
     </form>
@@ -428,28 +532,5 @@ function Filter({
         ))}
       </select>
     </label>
-  )
-}
-
-/** Preview-only: jump between the sample districts and the page's other states. */
-function PreviewBar({ code }: { code?: string }) {
-  return (
-    <>
-      <PreviewChip note="Design preview, sample data" />
-      <nav id="nf-options" className="switch glass" aria-label="Preview states">
-      <span className="switch-note">Design preview, sample data</span>
-      {DISTRICTS.map((d) => (
-        <Link key={d.code} className="switch-opt mono" href={`${HERE}?postcode=${d.code}`} aria-current={code === d.code ? 'true' : undefined}>
-          {d.code}
-        </Link>
-      ))}
-      <Link className="switch-opt" href={HERE} aria-current={code ? undefined : 'true'}>
-        Empty
-      </Link>
-      <Link className="switch-link" href="/">
-        Landing page
-      </Link>
-      </nav>
-    </>
   )
 }

@@ -1,12 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Pause, Pencil, Play, Trash2, X } from 'lucide-react'
 import { BEDS, OUTWARD, TYPES, parseBudget } from './BriefForm'
 import { Head } from './Market'
 import { AppNav } from './Sections'
-import { MESSAGES, MY_BRIEFS, SAMPLE_EMAIL, TYPE_LABELS, bedsLabel, senderName, type MyBrief } from './account-data'
+import { useAuth } from '@/lib/auth-context'
+import { STATUS_LABELS, TYPE_LABELS, bedsLabel, deleteBrief, loadAccount, saveBrief, senderName, signedOut, type Message, type MyBrief } from './account-data'
+import { problem } from './briefs'
 import { money, range } from './data'
 import { SCENES } from './scenes'
 
@@ -15,14 +17,73 @@ const short = (n: number) => (n >= 1000000 ? `${n / 1000000}m` : `${Math.round(n
 
 /**
  * The signed-in home: the briefs you have posted, and the latest messages about them.
- * Everything here is sample data. Editing, pausing and deleting change this screen only.
+ * Editing, pausing and deleting are saved straight away.
  */
-export default function Dashboard({ empty }: { empty: boolean }) {
-  const [briefs, setBriefs] = useState<MyBrief[]>(empty ? [] : MY_BRIEFS)
-  const messages = MESSAGES.filter((m) => briefs.some((b) => b.id === m.briefId))
+export default function Dashboard() {
+  const { user } = useAuth()
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [briefs, setBriefs] = useState<MyBrief[]>([])
+  const [all, setAll] = useState<Message[]>([])
+
+  const load = useCallback(async () => {
+    setState('loading')
+    try {
+      const account = await loadAccount()
+      setBriefs(account.briefs)
+      setAll(account.messages)
+      setState('ready')
+    } catch (err) {
+      if (signedOut(err)) window.location.assign('/signin?next=/dashboard')
+      else setState('failed')
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const track = (event: 'buyerRequestEdited' | 'buyerRequestDeleted' | 'buyerRequestPaused' | 'buyerRequestActivated', id: string) => {
+    import('@/lib/analytics').then(({ analytics }) => analytics[event](id)).catch(() => {})
+  }
+  const save = async (next: MyBrief) => {
+    const before = briefs.find((b) => b.id === next.id)
+    await saveBrief(next)
+    setBriefs((list) => list.map((b) => (b.id === next.id ? next : b)))
+    track(before?.status === next.status ? 'buyerRequestEdited' : next.status === 'active' ? 'buyerRequestActivated' : 'buyerRequestPaused', next.id)
+  }
+  const remove = async (id: string) => {
+    await deleteBrief(id)
+    setBriefs((list) => list.filter((b) => b.id !== id))
+    track('buyerRequestDeleted', id)
+  }
+
+  const messages = all.filter((m) => briefs.some((b) => b.id === m.briefId))
   const unread = messages.filter((m) => m.unread).length
   const live = briefs.filter((b) => b.status === 'active').length
   const paused = briefs.length - live
+
+  if (state !== 'ready') {
+    return (
+      <>
+        <AppNav current="briefs" />
+        <main className="ac wrap">
+          <header className="ac-head">
+            <div>
+              <h1 className="display">Your briefs</h1>
+              <p className="ac-sum" role="status">
+                {state === 'loading' ? 'Loading your briefs' : 'We couldn’t load your briefs just now.'}
+              </p>
+            </div>
+            {state === 'failed' && (
+              <button type="button" className="btn btn-ink" onClick={load}>
+                Try again
+              </button>
+            )}
+          </header>
+        </main>
+      </>
+    )
+  }
 
   if (briefs.length === 0) {
     return (
@@ -52,9 +113,9 @@ export default function Dashboard({ empty }: { empty: boolean }) {
           <div>
             <h1 className="display">Your briefs</h1>
             <p className="ac-sum">
-              {[live && `${live} live`, paused && `${paused} paused`].filter(Boolean).join(', ')}
+              {[live && `${live} live`, paused && `${paused} not live`].filter(Boolean).join(', ')}
               {unread > 0 && ` · ${count(unread, 'unread message')}`}
-              <span className="ac-who"> · Signed in as {SAMPLE_EMAIL}</span>
+              {user?.email && <span className="ac-who"> · Signed in as {user.email}</span>}
             </p>
           </div>
           <Link className="btn btn-ink" href="/buy">
@@ -70,8 +131,8 @@ export default function Dashboard({ empty }: { empty: boolean }) {
                 brief={brief}
                 total={messages.filter((m) => m.briefId === brief.id).length}
                 unread={messages.filter((m) => m.briefId === brief.id && m.unread).length}
-                onSave={(next) => setBriefs(briefs.map((b) => (b.id === next.id ? next : b)))}
-                onDelete={() => setBriefs(briefs.filter((b) => b.id !== brief.id))}
+                onSave={save}
+                onDelete={() => remove(brief.id)}
               />
             ))}
           </ul>
@@ -118,12 +179,29 @@ function BriefCard({
   brief: MyBrief
   total: number
   unread: number
-  onSave: (next: MyBrief) => void
-  onDelete: () => void
+  onSave: (next: MyBrief) => Promise<void>
+  onDelete: () => Promise<void>
 }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
   const spot = SCENES[0].tags[brief.spot]
-  const paused = brief.status === 'paused'
+  const paused = brief.status !== 'active'
+
+  /** Runs a change that is saved to the account, and says so here if it doesn't go through. */
+  const run = async (change: () => Promise<void>) => {
+    setBusy(true)
+    setFailure('')
+    try {
+      await change()
+      return true
+    } catch (err) {
+      setFailure(problem(err, 'That couldn’t be saved. Please try again in a moment'))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <li className="db-card" data-paused={paused}>
@@ -132,7 +210,7 @@ function BriefCard({
         <img src="/preview/hero-aerial-1440.jpg" alt="" loading="lazy" style={{ transform: `translate(${-spot[0]}%, ${-spot[1]}%)` }} />
         <span className={`tag is-static${paused ? '' : ' is-yours'}`}>
           <span className="tag-body mono">
-            {paused ? 'Paused' : 'Your brief'}
+            {paused ? STATUS_LABELS[brief.status] : 'Your brief'}
             <small>up to {money(brief.max)}</small>
           </span>
         </span>
@@ -141,17 +219,21 @@ function BriefCard({
       {mode === 'edit' ? (
         <EditBrief
           brief={brief}
-          onCancel={() => setMode('view')}
-          onSave={(next) => {
-            onSave(next)
+          busy={busy}
+          failure={failure}
+          onCancel={() => {
+            setFailure('')
             setMode('view')
+          }}
+          onSave={async (next) => {
+            if (await run(() => onSave(next))) setMode('view')
           }}
         />
       ) : (
         <div className="db-main">
           <div className="db-top">
             <span className="db-status" data-live={!paused}>
-              {paused ? 'Paused' : 'Live'}
+              {STATUS_LABELS[brief.status]}
             </span>
             <span>Posted {brief.posted}</span>
           </div>
@@ -167,7 +249,12 @@ function BriefCard({
             ))}
           </div>
           <p className="db-note">&ldquo;{brief.note}&rdquo;</p>
-          {paused && <p className="db-hint">Homeowners can&rsquo;t see this brief while it&rsquo;s paused</p>}
+          {paused && <p className="db-hint">Homeowners can&rsquo;t see this brief until you resume it</p>}
+          {failure && (
+            <p className="bf-error" role="alert">
+              {failure}
+            </p>
+          )}
 
           {mode === 'delete' ? (
             <div className="db-foot db-confirm" role="alertdialog" aria-label="Delete this brief">
@@ -175,10 +262,10 @@ function BriefCard({
                 <b>Delete this brief?</b> This can&rsquo;t be undone.
               </p>
               <div className="db-actions">
-                <button type="button" className="btn btn-sm db-danger" onClick={onDelete}>
-                  Delete brief
+                <button type="button" className="btn btn-sm db-danger" disabled={busy} onClick={() => run(onDelete)}>
+                  {busy ? 'Deleting' : 'Delete brief'}
                 </button>
-                <button type="button" className="btn btn-quiet btn-sm" onClick={() => setMode('view')}>
+                <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={() => setMode('view')}>
                   Keep it
                 </button>
               </div>
@@ -194,7 +281,7 @@ function BriefCard({
                   <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
                   Edit
                 </button>
-                <button type="button" className="btn btn-quiet btn-sm" onClick={() => onSave({ ...brief, status: paused ? 'active' : 'paused' })}>
+                <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={() => run(() => onSave({ ...brief, status: paused ? 'active' : 'paused' }))}>
                   {paused ? <Play size={16} strokeWidth={1.5} aria-hidden="true" /> : <Pause size={16} strokeWidth={1.5} aria-hidden="true" />}
                   {paused ? 'Resume' : 'Pause'}
                 </button>
@@ -211,7 +298,19 @@ function BriefCard({
   )
 }
 
-function EditBrief({ brief, onSave, onCancel }: { brief: MyBrief; onSave: (next: MyBrief) => void; onCancel: () => void }) {
+function EditBrief({
+  brief,
+  busy,
+  failure,
+  onSave,
+  onCancel,
+}: {
+  brief: MyBrief
+  busy: boolean
+  failure: string
+  onSave: (next: MyBrief) => void
+  onCancel: () => void
+}) {
   const [min, setMin] = useState(short(brief.min))
   const [max, setMax] = useState(short(brief.max))
   const [bedMin, setBedMin] = useState(brief.bedMin)
@@ -248,6 +347,7 @@ function EditBrief({ brief, onSave, onCancel }: { brief: MyBrief; onSave: (next:
     if (hi < lo) return setError('Your highest budget needs to be at least your lowest')
     if (allAreas.length === 0) return setError('Add at least one postcode district')
     if (note.trim().length < 20) return setError('Write at least 20 characters in your own words')
+    setError('')
     onSave({ ...brief, min: lo, max: hi, bedMin, bedMax, type, areas: allAreas, note: note.trim() })
   }
 
@@ -347,16 +447,16 @@ function EditBrief({ brief, onSave, onCancel }: { brief: MyBrief; onSave: (next:
         <textarea id={`note-${brief.id}`} className="bf-input" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
 
-      {error && (
+      {(error || failure) && (
         <p className="bf-error" role="alert">
-          {error}
+          {error || failure}
         </p>
       )}
       <div className="db-actions">
-        <button type="submit" className="btn btn-ink btn-sm">
-          Save changes
+        <button type="submit" className="btn btn-ink btn-sm" disabled={busy}>
+          {busy ? 'Saving' : 'Save changes'}
         </button>
-        <button type="button" className="btn btn-quiet btn-sm" onClick={onCancel}>
+        <button type="button" className="btn btn-quiet btn-sm" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
       </div>

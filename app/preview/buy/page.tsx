@@ -1,16 +1,13 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import BriefForm, { type BriefStart } from '../_components/BriefForm'
 import { display, mono } from '../_components/fonts'
-import PreviewChip from '../_components/PreviewChip'
 import { Footer, Nav } from '../_components/Sections'
 import '../preview.css'
 
 export const metadata: Metadata = {
   title: 'Post a brief',
-  description: 'Design preview of a new NestFinder post-a-brief page. Nothing is saved.',
+  description: 'Say what you want to buy, where, and what you’ll pay. Homeowners in those postcodes can read your brief and get in touch before they list anywhere.',
   alternates: { canonical: '/buy' },
-  robots: { index: false, follow: false },
 }
 
 type Params = { beds?: string; type?: string; area?: string; max?: string; example?: string }
@@ -43,10 +40,8 @@ function startFrom(params: Params): BriefStart {
   }
 }
 
-/**
- * Design preview of a new post-a-brief page. It does not replace /buy, and nothing typed into it is saved or sent.
- */
-export default function BuyPreviewPage({ searchParams }: { searchParams: Params }) {
+/** Where a buyer writes their brief. It is posted once their email address is confirmed. */
+export default function BuyPage({ searchParams }: { searchParams: Params }) {
   const start = startFrom(searchParams)
   return (
     <div className={`nfp ${display.variable} ${mono.variable}`} data-mode="buyer">
@@ -62,23 +57,6 @@ export default function BuyPreviewPage({ searchParams }: { searchParams: Params 
         <BriefForm key={JSON.stringify(start)} start={start} />
       </main>
       <Footer />
-
-      <PreviewChip note="Design preview, nothing is saved" />
-      <nav id="nf-options" className="switch glass" aria-label="Preview states">
-        <span className="switch-note">Design preview, nothing is saved</span>
-        <Link className="switch-opt" href="/buy" aria-current={searchParams.example ? undefined : 'true'}>
-          Blank
-        </Link>
-        <Link className="switch-opt" href="/buy?example=1" aria-current={searchParams.example ? 'true' : undefined}>
-          Filled in
-        </Link>
-        <Link className="switch-link" href="/market?postcode=SW11">
-          Market
-        </Link>
-        <Link className="switch-link" href="/">
-          Landing page
-        </Link>
-      </nav>
     </div>
   )
 }

@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, ChevronDown, Reply, Search, X } from 'lucide-react'
 import { Head } from './Market'
 import { AppNav } from './Sections'
-import { MESSAGES, MY_BRIEFS, TYPE_LABELS, bedsLabel, senderName, type Message } from './account-data'
+import { TYPE_LABELS, bedsLabel, loadAccount, senderName, setRead, signedOut, type Message, type MyBrief } from './account-data'
 import { money, range } from './data'
 import { SCENES } from './scenes'
 
@@ -17,15 +17,61 @@ const SORTS: [Sort, string][] = [
   ['sender', 'By sender'],
 ]
 
-const briefOf = (m: Message) => MY_BRIEFS.find((b) => b.id === m.briefId)!
+/**
+ * Messages from homeowners about your briefs. This part loads them; the screen itself is InboxView below.
+ * `open` is a message to show first, and `brief` narrows the list to the messages about one brief.
+ */
+export default function Inbox({ open, brief }: { open?: string; brief?: string }) {
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [account, setAccount] = useState<{ briefs: MyBrief[]; messages: Message[] }>({ briefs: [], messages: [] })
+
+  const load = useCallback(async () => {
+    setState('loading')
+    try {
+      setAccount(await loadAccount())
+      setState('ready')
+    } catch (err) {
+      if (signedOut(err)) window.location.assign('/signin?next=/inbox')
+      else setState('failed')
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  if (state !== 'ready') {
+    return (
+      <>
+        <AppNav current="inbox" />
+        <main className="ac wrap">
+          <header className="ac-head">
+            <div>
+              <h1 className="display">Inbox</h1>
+              <p className="ac-sum" role="status">
+                {state === 'loading' ? 'Loading your messages' : 'We couldn’t load your messages just now.'}
+              </p>
+            </div>
+            {state === 'failed' && (
+              <button type="button" className="btn btn-ink" onClick={load}>
+                Try again
+              </button>
+            )}
+          </header>
+        </main>
+      </>
+    )
+  }
+  return <InboxView briefs={account.briefs} all={account.messages} open={open} brief={brief} />
+}
 
 /**
- * Messages from homeowners about your briefs: a list on the left, the one you are reading on the right
- * (a sheet over the list on phones). Sample data only. Reading, filtering and sorting change this screen and nothing else.
+ * A list on the left, the message you are reading on the right (a sheet over the list on phones).
+ * Opening a message marks it read, and that is saved.
  */
-export default function Inbox({ empty, open, brief }: { empty: boolean; open?: string; brief?: string }) {
-  const all = empty ? [] : MESSAGES
-  const about = MY_BRIEFS.find((b) => b.id === brief)
+function InboxView({ briefs, all, open, brief }: { briefs: MyBrief[]; all: Message[]; open?: string; brief?: string }) {
+  const briefOf = (m: Message) => briefs.find((b) => b.id === m.briefId)
+  const about = briefs.find((b) => b.id === brief)
   const [unread, setUnread] = useState(() => all.filter((m) => m.unread).map((m) => m.id))
   const [show, setShow] = useState<Show>('all')
   const [sort, setSort] = useState<Sort>('newest')
@@ -33,9 +79,14 @@ export default function Inbox({ empty, open, brief }: { empty: boolean; open?: s
   const [onlyBrief, setOnlyBrief] = useState(Boolean(about))
   const [openId, setOpenId] = useState(() => (all.find((m) => m.id === open) ?? all.find((m) => !about || m.briefId === about.id) ?? all[0])?.id)
   const [sheet, setSheet] = useState(false)
-  const [replying, setReplying] = useState(false)
 
-  const read = (id: string) => setUnread((ids) => ids.filter((x) => x !== id))
+  const read = (id: string) => {
+    if (!unread.includes(id)) return
+    setUnread((ids) => ids.filter((x) => x !== id))
+    // if saving it fails the message simply shows as new again next time
+    setRead(id, true).catch(() => {})
+    import('@/lib/analytics').then(({ analytics }) => analytics.messageRead(id)).catch(() => {})
+  }
 
   // on a wide screen the first message is already open beside the list, so it counts as read
   useEffect(() => {
@@ -66,15 +117,14 @@ export default function Inbox({ empty, open, brief }: { empty: boolean; open?: s
   const scoped = all.filter((m) => !onlyBrief || !about || m.briefId === about.id)
   const shown = scoped
     .filter((m) => show === 'all' || (show === 'unread') === unread.includes(m.id))
-    .filter((m) => !q || m.from.toLowerCase().includes(q) || m.text.toLowerCase().includes(q) || briefOf(m).areas.some((a) => a.toLowerCase().includes(q)))
-    .sort((a, b) => (sort === 'sender' ? a.from.localeCompare(b.from) : sort === 'oldest' ? b.age - a.age : a.age - b.age))
+    .filter((m) => !q || m.from.toLowerCase().includes(q) || m.text.toLowerCase().includes(q) || briefOf(m)?.areas.some((a) => a.toLowerCase().includes(q)))
+    .sort((a, b) => (sort === 'sender' ? a.from.localeCompare(b.from) : sort === 'oldest' ? a.at - b.at : b.at - a.at))
   const selected = all.find((m) => m.id === openId)
   const filtered = show !== 'all' || q !== '' || (onlyBrief && Boolean(about))
   const unreadCount = unread.length
 
   const pick = (m: Message) => {
     setOpenId(m.id)
-    setReplying(false)
     setSheet(true)
     read(m.id)
   }
@@ -112,7 +162,7 @@ export default function Inbox({ empty, open, brief }: { empty: boolean; open?: s
           <div>
             <h1 className="display">Inbox</h1>
             <p className="ac-sum">
-              {all.length} messages from homeowners{unreadCount > 0 && ` · ${unreadCount} unread`}
+              {all.length === 1 ? '1 message' : `${all.length} messages`} from homeowners{unreadCount > 0 && ` · ${unreadCount} unread`}
             </p>
           </div>
         </header>
@@ -183,9 +233,11 @@ export default function Inbox({ empty, open, brief }: { empty: boolean; open?: s
                         </span>
                         <span className="ib-when">{m.when}</span>
                         <span className="ib-snip">{m.text}</span>
-                        <span className="ib-about">
-                          About {range(b.min, b.max)} · {bedsLabel(b.bedMin, b.bedMax)} {(TYPE_LABELS[b.type] ?? 'home').toLowerCase()}
-                        </span>
+                        {b && (
+                          <span className="ib-about">
+                            About {range(b.min, b.max)} · {bedsLabel(b.bedMin, b.bedMax)} {(TYPE_LABELS[b.type] ?? 'home').toLowerCase()}
+                          </span>
+                        )}
                       </button>
                     </li>
                   )
@@ -204,10 +256,10 @@ export default function Inbox({ empty, open, brief }: { empty: boolean; open?: s
                 <Reading
                   key={selected.id}
                   message={selected}
-                  replying={replying}
-                  onReply={() => setReplying(true)}
+                  brief={briefOf(selected)}
                   onUnread={() => {
                     setUnread((ids) => (ids.includes(selected.id) ? ids : [...ids, selected.id]))
+                    setRead(selected.id, false).catch(() => {})
                     setSheet(false)
                   }}
                   isUnread={unread.includes(selected.id)}
@@ -221,21 +273,9 @@ export default function Inbox({ empty, open, brief }: { empty: boolean; open?: s
   )
 }
 
-function Reading({
-  message,
-  replying,
-  isUnread,
-  onReply,
-  onUnread,
-}: {
-  message: Message
-  replying: boolean
-  isUnread: boolean
-  onReply: () => void
-  onUnread: () => void
-}) {
-  const brief = briefOf(message)
-  const spot = SCENES[0].tags[brief.spot]
+function Reading({ message, brief, isUnread, onUnread }: { message: Message; brief?: MyBrief; isUnread: boolean; onUnread: () => void }) {
+  const spot = SCENES[0].tags[brief?.spot ?? 0]
+  const subject = brief ? `Your message about my NestFinder brief (${range(brief.min, brief.max)}, ${brief.areas.join(', ')})` : 'Your message on NestFinder'
   return (
     <div className="m-body ib-read">
       <p className="ib-read-when">{message.when}</p>
@@ -243,42 +283,40 @@ function Reading({
       <p className="ib-read-text">{message.text}</p>
 
       <div className="db-actions">
-        <button type="button" className="btn btn-ink" onClick={onReply}>
+        {/* replies go from the buyer's own email, so the two of them carry on from there */}
+        <a className="btn btn-ink" href={`mailto:${message.from}?subject=${encodeURIComponent(subject)}`}>
           <Reply size={16} strokeWidth={1.75} aria-hidden="true" />
           Reply by email
-        </button>
+        </a>
         {!isUnread && (
           <button type="button" className="btn btn-quiet" onClick={onUnread}>
             Mark as unread
           </button>
         )}
       </div>
-      {replying && (
-        <p className="ib-note" role="status">
-          On the live site this opens your email app with a reply to {message.from}. <b>Nothing opens in this design preview.</b>
-        </p>
-      )}
 
-      <div className="ib-brief">
-        <p className="ib-brief-label">They wrote about this brief</p>
-        <Link className="ib-brief-card" href="/dashboard">
-          <span className="m-photo" aria-hidden="true">
-            <img src="/preview/hero-aerial-1440.jpg" alt="" loading="lazy" style={{ transform: `translate(${-spot[0]}%, ${-spot[1]}%)` }} />
-            <span className="tag is-yours is-static">
-              <span className="tag-body mono">
-                Your brief
-                <small>up to {money(brief.max)}</small>
+      {brief && (
+        <div className="ib-brief">
+          <p className="ib-brief-label">They wrote about this brief</p>
+          <Link className="ib-brief-card" href="/dashboard">
+            <span className="m-photo" aria-hidden="true">
+              <img src="/preview/hero-aerial-1440.jpg" alt="" loading="lazy" style={{ transform: `translate(${-spot[0]}%, ${-spot[1]}%)` }} />
+              <span className="tag is-yours is-static">
+                <span className="tag-body mono">
+                  Your brief
+                  <small>up to {money(brief.max)}</small>
+                </span>
               </span>
             </span>
-          </span>
-          <span className="ib-brief-text">
-            <b className="display tnum">{range(brief.min, brief.max)}</b>
-            <span>
-              {bedsLabel(brief.bedMin, brief.bedMax)} · {TYPE_LABELS[brief.type] ?? 'Any type'} · {brief.areas.join(', ')}
+            <span className="ib-brief-text">
+              <b className="display tnum">{range(brief.min, brief.max)}</b>
+              <span>
+                {bedsLabel(brief.bedMin, brief.bedMax)} · {TYPE_LABELS[brief.type] ?? 'Any type'} · {brief.areas.join(', ')}
+              </span>
             </span>
-          </span>
-        </Link>
-      </div>
+          </Link>
+        </div>
+      )}
     </div>
   )
 }

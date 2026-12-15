@@ -1,41 +1,44 @@
 import type { Metadata } from 'next'
 import SignIn from '../_components/SignIn'
 import { display, mono } from '../_components/fonts'
-import { Footer, Nav, PreviewBar } from '../_components/Sections'
+import { Footer, Nav } from '../_components/Sections'
 import '../preview.css'
 
 export const metadata: Metadata = {
   title: 'Sign in',
-  description: 'Design preview of a new NestFinder sign-in page. Nothing is sent.',
+  description: 'Sign in to NestFinder with a code sent to your email. There is no password to remember.',
   alternates: { canonical: '/signin' },
-  robots: { index: false, follow: false },
+  robots: { index: false, follow: true },
 }
 
-/**
- * Design preview of a new sign-in page. It does not replace /signin, and no code is sent from it.
- */
-export default function SignInPreviewPage({ searchParams }: { searchParams: { step?: string } }) {
-  const step = searchParams.step === 'code' ? 'code' : 'email'
+type Params = { next?: string; redirect?: string; email?: string; autoRequest?: string }
+
+/** Where to go after signing in. Only ever a page on this site. */
+function destination({ next, redirect }: Params) {
+  if (typeof next === 'string' && /^\/(?!\/)/.test(next)) return next
+  // the links in older emails carry a full address
+  if (typeof redirect === 'string') {
+    try {
+      const path = new URL(redirect, 'https://www.nestfinder.co.uk').pathname
+      if (path !== '/signin' && path !== '/verify') return path
+    } catch {
+      // not an address
+    }
+  }
+  return '/dashboard'
+}
+
+export default function SignInPage({ searchParams }: { searchParams: Params }) {
+  const email = typeof searchParams.email === 'string' ? searchParams.email : ''
   return (
     <div className={`nfp ${display.variable} ${mono.variable}`}>
       <Nav base="/" />
       <main>
         <section className="mk-head">
-          <SignIn key={step} start={step} />
+          <SignIn next={destination(searchParams)} email={email} send={searchParams.autoRequest === 'true'} />
         </section>
       </main>
       <Footer />
-      <PreviewBar
-        note="Design preview, nothing is sent"
-        options={[
-          { label: 'Email', href: '/signin', current: step === 'email' },
-          { label: 'Code', href: '/signin?step=code', current: step === 'code' },
-        ]}
-        links={[
-          { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Landing page', href: '/' },
-        ]}
-      />
     </div>
   )
 }

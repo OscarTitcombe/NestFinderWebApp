@@ -1,6 +1,6 @@
 /**
- * Hard-coded sample content for the landing page preview.
- * Nothing here is read from the database.
+ * Example content for the illustrations on the marketing pages (how it works, the two sides, the example board),
+ * plus the money formatting the live pages share. Real buyers come from the database: see briefs.ts.
  */
 
 export interface Brief {

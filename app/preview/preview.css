@@ -571,22 +571,6 @@
   .nfp .ban-q h1.q-sentence { font-size: 60px; }
 }
 
-/* preview-only switch between the banner options */
-.nfp .switch { position: fixed; z-index: 60; left: 50%; bottom: 12px; transform: translateX(-50%); height: 44px; padding: 0 4px; border-radius: 14px; display: flex; align-items: center; gap: 2px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
-.nfp .switch-opt { height: 36px; padding: 0 10px; border: 0; background: none; border-radius: 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); transition: background-color 0.16s var(--ease), color 0.16s var(--ease); }
-.nfp .switch-opt .mono { font-size: 11px; opacity: 0.6; }
-.nfp .switch-opt:hover { background: rgba(21, 32, 27, 0.06); color: var(--ink); }
-.nfp .switch-opt[aria-current='true'] { background: var(--ink); color: #fbfcfa; }
-.nfp .switch-note, .nfp .switch-link { display: none; }
-.nfp .switch-chip { position: fixed; z-index: 55; left: 12px; bottom: 64px; max-width: calc(100vw - 132px); height: 36px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--hair); background: rgba(251, 252, 250, 0.9); display: flex; align-items: center; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nfp .foot { padding-bottom: 128px; }
-@media (min-width: 900px) {
-  .nfp .switch-note { display: inline; padding: 0 10px 0 12px; }
-  .nfp .switch-chip { display: none; }
-  .nfp .foot { padding-bottom: 80px; }
-  .nfp .switch-link { display: inline-flex; align-items: center; height: 36px; padding: 0 10px; margin-left: 2px; border-left: 1px solid var(--hair); color: var(--ink-2); }
-  .nfp .switch-link:hover { color: var(--ink); }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .nfp *, .nfp *::before, .nfp *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
@@ -1178,9 +1162,6 @@
 }
 /* photographs that run to the edge of the screen stay clear of a notch when the phone is on its side */
 .nfp .ban-a, .nfp .mk-head { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
-.nfp .switch-chip { text-decoration: none; }
-.nfp .switch-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.nfp .switch-chip svg { flex: none; color: var(--ink-3); }
 
 /* a finger leaves :hover switched on after a tap, so nothing should stay lifted or tinted */
 @media (hover: none) {
@@ -1232,29 +1213,18 @@
   /* links inside a sentence: the same words, a taller place to tap */
   .nfp .si-foot a, .nfp .mk-foot a, .nfp .qa .lede a { padding-block: 12px; }
   .nfp .si-foot button, .nfp .ib-scope button { padding-block: 12px; margin-block: -12px; }
-  .nfp .switch-opt .mono { font-size: 12px; }
   .nfp .map-label { font-size: 12px; }
   .nfp .map-label small { font-size: 11px; }
 
-  /* ---- the bottom of the screen: one fixed row, and the preview options move into the page ---- */
+  /* ---- the bottom of the screen: room for the New / Old design control, which is fixed there ---- */
   .nfp { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
   .nfp .foot { padding-bottom: 8px; }
-  .nfp .switch {
-    position: static; transform: none; width: fit-content; max-width: calc(100% - 24px); height: 52px; margin: 16px auto; overflow-x: auto; scroll-margin-top: 96px;
-    background: var(--surface); border-color: transparent; box-shadow: inset 0 0 0 1px var(--hair-strong);
-  }
-  .nfp .switch-opt { flex: none; height: 44px; padding: 0 12px; }
-  .nfp .switch-chip {
-    left: max(12px, env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); height: 44px; gap: 4px; padding: 0 8px 0 10px;
-    max-width: calc(100vw - 132px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-    background: rgba(251, 252, 250, 0.94); box-shadow: 0 6px 20px rgba(21, 32, 27, 0.1);
-  }
   /* the sheet that comes up over the market and the inbox ends above the home indicator */
   .nfp .m-detail .m-body, .nfp .m-detail .ib-read { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
 
   /* ---- glass: blur only where a photograph really shows through, and less of it ---- */
   .nfp .glass { -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); }
-  .nfp .tag-body.glass, .nfp .pin-body.glass, .nfp .seg.glass, .nfp .badge.glass, .nfp .locked.glass, .nfp .bubble.them, .nfp .btn.glass, .nfp .switch.glass {
+  .nfp .tag-body.glass, .nfp .pin-body.glass, .nfp .seg.glass, .nfp .badge.glass, .nfp .locked.glass, .nfp .bubble.them, .nfp .btn.glass {
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   .nfp .tag-body.glass, .nfp .pin-body.glass, .nfp .badge.glass, .nfp .locked.glass, .nfp .bubble.them, .nfp .btn.glass { background: rgba(255, 255, 255, 0.9); }
@@ -1271,3 +1241,27 @@
   .nfp .brand-name { display: none; }
   .nfp .nav:has(.is-app) .brand { display: none; }
 }
+
+/* ---------- Live states: sending, confirming an email by code, saved-or-not ---------- */
+.nfp .btn:disabled { opacity: 0.6; cursor: default; }
+.nfp button.nav-signin { border: 0; background: none; cursor: pointer; }
+/* signed in, the link reads "Your briefs", which is wider than "Sign in": on a phone the mark stands in for the name */
+@media (max-width: 419px) {
+  .nfp .nav-bar:has(.nav-signin.is-in) .brand-name { display: none; }
+}
+.nfp .m-wants { margin-top: 10px; font-size: 14px; color: var(--ink-2); }
+.nfp .m-confirm > p { color: var(--ink-2); overflow-wrap: anywhere; }
+.nfp .m-confirm > p b { font-weight: 500; color: var(--ink); }
+.nfp .m-confirm .si-form { margin-top: 4px; }
+.nfp .m-confirm > .btn { justify-self: start; }
+.nfp .m-compose .si-code input { box-shadow: none; padding: 0; }
+.nfp .m-compose .bf-error { margin: 0; }
+.nfp .bf-code { width: 100%; max-width: 420px; }
+.nfp .bf-code .si-form { margin-top: 8px; }
+.nfp .bf-done .si-back { margin: 0 0 -4px -4px; }
+/* a buyer's own words can run long, so the places that only tease them show the first lines */
+.nfp .m-note, .nfp .bf-card-note, .nfp .db-note, .nfp .ib-read-text { overflow-wrap: anywhere; white-space: pre-line; }
+@media (max-width: 899px) {
+  .nfp .strip-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+}
+

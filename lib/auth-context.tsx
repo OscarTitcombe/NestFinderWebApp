@@ -115,6 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       subscription.unsubscribe()
+      // let a re-mount subscribe again (React's development double-mount would otherwise leave nobody listening)
+      hasInitialized.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []) // Only run once on mount

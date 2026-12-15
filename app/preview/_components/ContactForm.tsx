@@ -6,22 +6,42 @@ import { ArrowRight } from 'lucide-react'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** Name, email and a message, with the same limits as the live form. Nothing is sent from this preview. */
+/** Name, email and a message. It is saved for the NestFinder team, who reply by email. */
 export default function ContactForm() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
 
-  const onSubmit = (event: React.FormEvent) => {
+  const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (busy) return
     const next: Record<string, string> = {}
     if (name.trim().length < 2) next.name = 'Enter your name'
     if (!EMAIL.test(email.trim())) next.email = 'Enter your email address, like you@example.com'
     if (message.trim().length < 10) next.message = 'Write at least 10 characters'
     setErrors(next)
-    if (Object.keys(next).length === 0) setSent(true)
+    setFailure('')
+    if (Object.keys(next).length > 0) return
+
+    setBusy(true)
+    try {
+      const response = await fetch('/api/contact-submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), message: message.trim() }),
+      })
+      if (response.ok) setSent(true)
+      else if (response.status === 429) setFailure('You’ve sent a few messages in a short time. Please wait a little and try again')
+      else setFailure('Your message couldn’t be sent. Please try again in a moment')
+    } catch {
+      setFailure('We couldn’t reach NestFinder just now. Please try again in a moment')
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (sent) {
@@ -30,13 +50,7 @@ export default function ContactForm() {
         <span className="code mono">Message received</span>
         <h2 className="display">Thanks, {name.trim().split(' ')[0]}. We&rsquo;ll reply by email</h2>
         <p>We usually reply within 24 hours, to {email.trim()}.</p>
-        <div className="bf-note">
-          <b>Nothing was sent.</b> This is a design preview, so the message stops here.
-        </div>
         <div className="bf-done-actions">
-          <button type="button" className="btn btn-ink" onClick={() => setSent(false)}>
-            Back to the message
-          </button>
           <Link className="btn btn-quiet" href="/">
             Return to the home page
           </Link>
@@ -62,10 +76,15 @@ export default function ContactForm() {
           <span className="mono">{message.length}/800</span>
         </p>
       </Field>
+      {failure && (
+        <p className="bf-error" role="alert">
+          {failure}
+        </p>
+      )}
       <div className="ct-send">
-        <button className="btn btn-ink" type="submit">
-          Send message
-          <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+        <button className="btn btn-ink" type="submit" disabled={busy}>
+          {busy ? 'Sending' : 'Send message'}
+          {!busy && <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />}
         </button>
         <p>We reply to the email address you give here</p>
       </div>

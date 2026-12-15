@@ -50,7 +50,27 @@ export async function POST(request: NextRequest) {
     const resend = new Resend(apiKey)
 
     const body = await request.json()
-    const { to, buyerRequest, sellerEmail, message } = body
+    const { sellerEmail, message, buyerRequestId } = body
+    let { to, buyerRequest } = body
+
+    // The new design sends only the brief's id, so a buyer's email address never has to be in the visitor's browser.
+    // The brief, and the address to notify, are looked up here instead.
+    if (buyerRequestId && typeof buyerRequestId === 'string') {
+      const { data: found, error: lookupError } = await supabase
+        .from('buyer_requests')
+        .select('email, budget_min, budget_max, beds_min, property_type, postcode_districts')
+        .eq('id', buyerRequestId)
+        .maybeSingle()
+
+      if (lookupError || !found) {
+        return NextResponse.json(
+          { error: 'Buyer request not found' },
+          { status: 404 }
+        )
+      }
+      to = found.email
+      buyerRequest = found
+    }
 
     if (!to || !buyerRequest || !sellerEmail || !message) {
       return NextResponse.json(

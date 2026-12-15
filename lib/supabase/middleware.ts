@@ -1,7 +1,19 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-export async function updateSession(request: NextRequest) {
+/**
+ * Refreshes the visitor's session and guards the signed-in pages. `rewriteTo` is the path of the page to serve
+ * in place of the one asked for (the new design lives under /preview); the address in the browser stays the same.
+ */
+export async function updateSession(request: NextRequest, rewriteTo?: string) {
+  // the response that lets the request through, to the page asked for or to its new-design twin
+  const pass = () => {
+    if (!rewriteTo) return NextResponse.next({ request })
+    const url = request.nextUrl.clone()
+    url.pathname = rewriteTo
+    return NextResponse.rewrite(url, { request })
+  }
+
   try {
     // Check for required environment variables
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -10,12 +22,10 @@ export async function updateSession(request: NextRequest) {
     if (!supabaseUrl || !supabaseAnonKey) {
       console.error('Missing Supabase environment variables')
       // Return a basic response if env vars are missing
-      return NextResponse.next({ request })
+      return pass()
     }
 
-    let supabaseResponse = NextResponse.next({
-      request,
-    })
+    let supabaseResponse = pass()
 
     const supabase = createServerClient(
       supabaseUrl,
@@ -27,9 +37,7 @@ export async function updateSession(request: NextRequest) {
           },
           setAll(cookiesToSet) {
             cookiesToSet.forEach(({ name, value, options }) => request.cookies.set(name, value))
-            supabaseResponse = NextResponse.next({
-              request,
-            })
+            supabaseResponse = pass()
             cookiesToSet.forEach(({ name, value, options }) =>
               supabaseResponse.cookies.set(name, value, options)
             )
@@ -53,32 +61,16 @@ export async function updateSession(request: NextRequest) {
       (request.nextUrl.pathname.startsWith('/dashboard') ||
        request.nextUrl.pathname.startsWith('/inbox'))
     ) {
+      // remember where they were going, so signing in takes them there
       const url = request.nextUrl.clone()
       url.pathname = '/signin'
+      url.search = `?next=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`
       return NextResponse.redirect(url)
     }
 
-    // Admin routes - check admin status server-side
-    if (request.nextUrl.pathname.startsWith('/admin')) {
-      if (!user) {
-        const url = request.nextUrl.clone()
-        url.pathname = '/signin'
-        return NextResponse.redirect(url)
-      }
-
-      // Check if user is admin (server-side check)
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-      if (!profile || profile.role !== 'admin') {
-        const url = request.nextUrl.clone()
-        url.pathname = '/dashboard'
-        return NextResponse.redirect(url)
-      }
-    }
+    // /admin is not redirected from here. The page is an empty shell with its own sign-in card, so an admin can
+    // always get in whichever design /signin is showing. Nothing on it is secret: every piece of admin data comes
+    // from /api/admin, which checks the admin role on the server, and the database's own policies check it again.
 
     // IMPORTANT: You *must* return the supabaseResponse object as it is. If you're
     // creating a new response object with NextResponse.next() make sure to:
@@ -98,7 +90,7 @@ export async function updateSession(request: NextRequest) {
     // Log the error but don't crash the middleware
     console.error('Middleware error:', error)
     // Return a basic response to allow the request to continue
-    return NextResponse.next({ request })
+    return pass()
   }
 }
 

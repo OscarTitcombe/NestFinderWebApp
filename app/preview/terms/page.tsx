@@ -8,14 +8,11 @@ export const metadata: Metadata = {
   alternates: { canonical: '/terms' },
 }
 
-/**
- * Design preview of the terms of use. It does not replace /terms. The text is copied from the live page as it stands.
- */
-export default function TermsPreviewPage() {
+/** The terms of use. */
+export default function TermsPage() {
   return (
     <Legal
       title="Terms of use"
-      other={{ label: 'Privacy', href: '/privacy' }}
       sections={[
         {
           id: 'acceptance',

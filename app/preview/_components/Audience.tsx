@@ -56,7 +56,8 @@ function Answers({ items }: { items: [string, string][] }) {
 
 /* ---------- For sellers ---------- */
 
-export function ForSellers() {
+/** `popular` are the districts with the most buyers looking right now. The list further down is an example. */
+export function ForSellers({ popular }: { popular: string[] }) {
   const district = DISTRICTS[0]
   const briefs = district.briefs.slice(0, 4)
   // every budget on one scale, as on the market page
@@ -73,14 +74,16 @@ export function ForSellers() {
             Buyers post what they want and what they&rsquo;ll pay. Enter your postcode to read the briefs for your district.
           </p>
           <Lookup />
-          <div className="tries">
-            <span>Try</span>
-            {DISTRICTS.map((d) => (
-              <Link key={d.code} className="try mono" href={`/market?postcode=${d.code}`}>
-                {d.code}
-              </Link>
-            ))}
-          </div>
+          {popular.length > 0 && (
+            <div className="tries">
+              <span>Buyers are looking in</span>
+              {popular.map((code) => (
+                <Link key={code} className="try mono" href={`/market?postcode=${code}`}>
+                  {code}
+                </Link>
+              ))}
+            </div>
+          )}
         </Head>
       </section>
 
@@ -90,10 +93,8 @@ export function ForSellers() {
 
         <div className="au-board">
           <div className="au-board-head">
-            <span className="code mono">{district.code}</span>
-            <b>
-              {district.buyers} buyers are looking in {district.name}
-            </b>
+            <span className="code mono">Example</span>
+            <b>How the buyers in a district are listed</b>
           </div>
           <ul>
             {briefs.map((b) => (
@@ -127,9 +128,9 @@ export function ForSellers() {
             ))}
           </ul>
           <div className="au-board-foot">
-            <span>Sample buyers, laid out the way the real list is</span>
-            <Link href={`/market?postcode=${district.code}`}>
-              See all {district.buyers}
+            <span>Example buyers, laid out the way the real list is</span>
+            <Link href="/market">
+              Look up your postcode
               <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
             </Link>
           </div>

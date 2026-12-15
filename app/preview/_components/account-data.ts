@@ -1,20 +1,30 @@
 /**
- * Hard-coded sample content for the signed-in previews (dashboard and inbox).
- * The people and addresses are made up, and nothing here is read from the database.
+ * A signed-in buyer's own briefs and the messages homeowners have sent about them, read from the database
+ * for the dashboard and the inbox.
  */
+
+import { createClient } from '@/lib/supabase/client'
+import { deleteBuyerRequest, getBuyerContacts, getUserBuyerRequests, updateBuyerRequest } from '@/lib/supabase/queries'
+import { TYPE_LABELS, ago, bedsLabel, joinDescription, splitDescription } from './briefs'
+
+export { TYPE_LABELS, bedsLabel }
 
 export interface MyBrief {
   id: string
-  status: 'active' | 'paused'
+  status: 'active' | 'paused' | 'fulfilled' | 'expired'
   min: number
   max: number
   bedMin: number
   bedMax: number
   type: string
   areas: string[]
+  /** the buyer's own words */
   note: string
+  /** what was chosen from the lists when the brief was written. Kept as it is when the brief is edited */
+  wants: string
+  when: string
   posted: string
-  /** which rooftop of the SW11 photograph its tag stands on */
+  /** which rooftop of the photograph its tag stands on */
   spot: number
 }
 
@@ -23,90 +33,76 @@ export interface Message {
   briefId: string
   from: string
   when: string
-  /** days ago, for sorting */
-  age: number
+  /** when it was sent, for sorting */
+  at: number
   text: string
   unread: boolean
 }
 
-export const TYPE_LABELS: Record<string, string> = {
-  house: 'House',
-  flat: 'Flat',
-  maisonette: 'Maisonette',
-  bungalow: 'Bungalow',
-  other: 'Other',
-}
+export const STATUS_LABELS: Record<MyBrief['status'], string> = { active: 'Live', paused: 'Paused', fulfilled: 'Fulfilled', expired: 'Expired' }
 
-export const SAMPLE_EMAIL = 'you@example.com'
-
-export const MY_BRIEFS: MyBrief[] = [
-  {
-    id: 'mine-a',
-    status: 'active',
-    min: 850000,
-    max: 975000,
-    bedMin: 3,
-    bedMax: 4,
-    type: 'house',
-    areas: ['SW11', 'SW12', 'SW4'],
-    note: 'Family of four, renting nearby. We want a garden and to stay between the commons.',
-    posted: '2 days ago',
-    spot: 0,
-  },
-  {
-    id: 'mine-b',
-    status: 'paused',
-    min: 520000,
-    max: 580000,
-    bedMin: 2,
-    bedMax: 2,
-    type: 'flat',
-    areas: ['SW11', 'SW8'],
-    note: 'A two-bed flat for my mother, close to us. Ground floor or a lift, and a short walk to the park.',
-    posted: '3 weeks ago',
-    spot: 2,
-  },
-]
-
-export const MESSAGES: Message[] = [
-  {
-    id: 'msg-1',
-    briefId: 'mine-a',
-    from: 'hannah.whitlock@example.com',
-    when: 'Yesterday',
-    age: 1,
-    text: 'We have a four-bed off Nightingale Lane and are thinking of moving next year. It has a sixty-foot garden and we redid the kitchen two summers ago. Happy to send photos if it sounds like the right sort of house.',
-    unread: true,
-  },
-  {
-    id: 'msg-2',
-    briefId: 'mine-a',
-    from: 'j.okafor@example.com',
-    when: '3 days ago',
-    age: 3,
-    text: 'Our house backs on to the park. It is three bedrooms plus a loft room, so it may be a touch small for you, but you are welcome to look round before we speak to an agent.',
-    unread: true,
-  },
-  {
-    id: 'msg-3',
-    briefId: 'mine-a',
-    from: 'priya.nair@example.com',
-    when: '5 days ago',
-    age: 5,
-    text: 'Victorian terrace between the commons, four bedrooms, and it needs a new bathroom. We would want to complete by the summer. Does that timing work for you?',
-    unread: false,
-  },
-  {
-    id: 'msg-4',
-    briefId: 'mine-b',
-    from: 'tom.aldous@example.com',
-    when: '2 weeks ago',
-    age: 14,
-    text: 'Two-bed on the first floor of a mansion block by the park, with a lift and a share of the freehold. We are relocating in the spring and would rather sell quietly.',
-    unread: false,
-  },
-]
-
-export const bedsLabel = (min: number, max: number) => `${min}${max > min ? `–${max}` : ''}${max >= 6 ? '+' : ''} bed`
 /** 'hannah.whitlock@example.com' → 'hannah.whitlock' */
 export const senderName = (email: string) => email.split('@')[0]
+
+type BriefRow = Awaited<ReturnType<typeof getUserBuyerRequests>>[number]
+
+function toBrief(row: BriefRow, index: number): MyBrief {
+  const { note, wants, when } = splitDescription(row.description)
+  return {
+    id: row.id,
+    status: (row.status ?? 'active') as MyBrief['status'],
+    min: row.budget_min,
+    max: row.budget_max,
+    bedMin: row.beds_min,
+    bedMax: row.beds_max ?? row.beds_min,
+    type: row.property_type,
+    areas: row.postcode_districts ?? [],
+    note,
+    wants,
+    when,
+    posted: ago(row.created_at).toLowerCase(),
+    spot: index % 5,
+  }
+}
+
+/** Everything the dashboard and the inbox show. Throws if nobody is signed in. */
+export async function loadAccount(): Promise<{ briefs: MyBrief[]; messages: Message[] }> {
+  const [rows, contacts] = await Promise.all([getUserBuyerRequests(), getBuyerContacts()])
+  return {
+    briefs: rows.map(toBrief),
+    messages: contacts.map((c) => ({
+      id: c.id,
+      briefId: c.buyer_request_id,
+      from: c.seller_email,
+      when: ago(c.created_at),
+      at: new Date(c.created_at).getTime(),
+      text: c.message,
+      unread: c.status !== 'read' && c.status !== 'replied',
+    })),
+  }
+}
+
+/** Saves an edited, paused or resumed brief. */
+export async function saveBrief(brief: MyBrief) {
+  await updateBuyerRequest(brief.id, {
+    status: brief.status,
+    budget_min: brief.min,
+    budget_max: brief.max,
+    beds_min: brief.bedMin,
+    beds_max: brief.bedMax,
+    property_type: brief.type as BriefRow['property_type'],
+    postcode_districts: brief.areas,
+    description: joinDescription(brief.note, brief.wants, brief.when),
+  })
+}
+
+export const deleteBrief = (id: string) => deleteBuyerRequest(id)
+
+/** Marks a message read or unread. Only the buyer it was sent to is allowed to, which the database checks. */
+export async function setRead(id: string, read: boolean) {
+  const { error } = await createClient().from('contacts').update({ status: read ? 'read' : 'sent' }).eq('id', id)
+  if (error) throw error
+}
+
+/** True when the reason something failed is that nobody is signed in any more. */
+export const signedOut = (error: unknown) => error instanceof Error && /authenticated/i.test(error.message)

@@ -1,5 +1,5 @@
 import { display, mono } from './fonts'
-import { Footer, Nav, PreviewBar } from './Sections'
+import { Footer, Nav } from './Sections'
 
 export interface LegalSection {
   id: string
@@ -11,7 +11,7 @@ export interface LegalSection {
  * The layout the privacy policy and the terms share: the sections listed down the side, the text in one readable column.
  * The wording is the live site's own, unchanged.
  */
-export default function Legal({ title, sections, other }: { title: string; sections: LegalSection[]; other: { label: string; href: string } }) {
+export default function Legal({ title, sections }: { title: string; sections: LegalSection[] }) {
   return (
     <div className={`nfp ${display.variable} ${mono.variable}`}>
       <Nav base="/" />
@@ -42,7 +42,6 @@ export default function Legal({ title, sections, other }: { title: string; secti
         </div>
       </main>
       <Footer />
-      <PreviewBar note="Design preview, wording unchanged" options={[]} links={[other, { label: 'Landing page', href: '/' }]} />
     </div>
   )
 }

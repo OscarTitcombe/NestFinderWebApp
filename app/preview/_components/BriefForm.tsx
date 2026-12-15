@@ -1,11 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
-import { ArrowRight, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, X } from 'lucide-react'
+import { useAuth } from '@/lib/auth-context'
+import { requestOtpCode } from '@/lib/supabase/auth'
+import CodeEntry from './CodeEntry'
+import { OUTWARD, joinDescription, problem } from './briefs'
 import { money, range } from './data'
 
-export const OUTWARD = /^([A-Z]{1,2}[0-9][A-Z0-9]?)(\s*[0-9][A-Z]{2})?$/
+export { OUTWARD }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export const BEDS = [1, 2, 3, 4, 5, 6]
@@ -73,9 +76,15 @@ export default function BriefForm({ start }: { start: BriefStart }) {
   const [when, setWhen] = useState(start.when ?? '')
   const [wants, setWants] = useState<string[]>(start.wants ?? [])
   const [notes, setNotes] = useState(start.notes ?? '')
-  const [email, setEmail] = useState('')
+  const { user } = useAuth()
+  const [typedEmail, setEmail] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [done, setDone] = useState(false)
+  // the form, then (for someone not signed in) the code that confirms their email, then the brief is posted
+  const [stage, setStage] = useState<'form' | 'code' | 'done'>('form')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  // a signed-in buyer posts from their account's address
+  const email = user?.email ?? typedEmail
 
   const lo = parseBudget(min)
   const hi = parseBudget(max)
@@ -103,8 +112,42 @@ export default function BriefForm({ start }: { start: BriefStart }) {
     return true
   }
 
-  const onSubmit = (event: React.FormEvent) => {
+  const post = async (where = areas) => {
+    setBusy(true)
+    setFailure('')
+    try {
+      const { createBuyerRequest } = await import('@/lib/supabase/queries')
+      await createBuyerRequest({
+        budget_min: lo!,
+        budget_max: hi!,
+        beds_min: bedMin,
+        beds_max: bedMax,
+        property_type: type as 'flat' | 'house' | 'maisonette' | 'bungalow' | 'other' | 'any',
+        postcode_districts: where,
+        description: joinDescription(notes, wantLabels.join(', '), whenLabel),
+        email: email.trim(),
+        status: 'active',
+      })
+      try {
+        const { analytics } = await import('@/lib/analytics')
+        analytics.buyerRequestPosted({ budget_min: lo!, budget_max: hi!, beds_min: bedMin, beds_max: bedMax, property_type: type, postcode_districts: where })
+      } catch {
+        // counting it is never a reason to say it failed
+      }
+      setStage('done')
+      window.scrollTo({ top: 0 })
+    } catch (err) {
+      // back to the form with everything still filled in, and the reason above the button
+      setFailure(problem(err, 'Your brief couldn’t be posted. Please try again in a moment'))
+      setStage('form')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (busy) return
     const typed = areaText.trim().toUpperCase().match(OUTWARD)?.[1]
     const allAreas = typed && !areas.includes(typed) ? [...areas, typed] : areas
     if (typed) {
@@ -119,17 +162,29 @@ export default function BriefForm({ start }: { start: BriefStart }) {
     if (lo === undefined || hi === undefined) next.budget = 'Enter your lowest and highest budget'
     else if (lo < 50000) next.budget = 'Your lowest budget needs to be at least £50,000'
     else if (hi < lo) next.budget = 'Your highest budget needs to be at least your lowest'
+    else if (hi > 100000000) next.budget = 'That budget looks too high. Check the number of noughts'
     if (notes.trim().length < 20) next.words = 'Write at least 20 characters, so homeowners understand what you need'
     if (!EMAIL.test(email.trim())) next.email = 'Enter your email address'
     setErrors(next)
+    setFailure('')
 
     const first = ['home', 'where', 'budget', 'words', 'email'].find((k) => next[k])
     if (first) {
       document.getElementById(`bf-${first}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
-    setDone(true)
-    window.scrollTo({ top: 0 })
+    if (user) return post(allAreas)
+
+    setBusy(true)
+    try {
+      await requestOtpCode(email.trim())
+      setStage('code')
+      window.scrollTo({ top: 0 })
+    } catch (err) {
+      setFailure(problem(err, 'We couldn’t send your code. Please try again in a moment'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const bedLabel = bedMin ? `${bedMin}${bedMax > bedMin ? `–${bedMax}` : ''}${bedMax === 6 ? '+' : ''} bed` : ''
@@ -194,26 +249,48 @@ export default function BriefForm({ start }: { start: BriefStart }) {
     </aside>
   )
 
-  if (done) {
+  if (stage === 'code') {
     return (
       <div className="bf wrap">
         <div className="bf-done">
-          <span className="code mono">Brief received</span>
-          <h2 className="display">Check your email to confirm your brief</h2>
+          <button type="button" className="si-back" onClick={() => setStage('form')}>
+            <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+            Back to your brief
+          </button>
+          <span className="code mono">One last step</span>
+          <h2 className="display">Enter the code we emailed you</h2>
           <p>
-            We&rsquo;d send a link to <b>{email.trim()}</b>. Once you&rsquo;ve confirmed it&rsquo;s you, homeowners in {list(areas)} can
-            read your brief and write to you.
+            We&rsquo;ve sent an 8-digit code to <b>{email.trim()}</b>. Enter it to confirm it&rsquo;s you, and your brief is posted
+            straight away.
           </p>
-          <div className="bf-note">
-            <b>Nothing was posted or sent.</b> This is a design preview, so the brief stops here.
+          <div className="bf-code">
+            <CodeEntry email={email.trim()} action="Post your brief" onDone={() => post()} />
           </div>
+        </div>
+        {preview}
+      </div>
+    )
+  }
+
+  if (stage === 'done') {
+    return (
+      <div className="bf wrap">
+        <div className="bf-done">
+          <span className="code mono">Brief posted</span>
+          <h2 className="display">Your brief is live</h2>
+          <p>
+            Homeowners in {list(areas)} can now read it and write to you. We&rsquo;ll email <b>{email.trim()}</b> when someone
+            does, and their messages are kept in your inbox.
+          </p>
           <div className="bf-done-actions">
-            <button type="button" className="btn btn-ink" onClick={() => setDone(false)}>
-              Back to the brief
-            </button>
-            <Link className="btn btn-quiet" href="/">
+            {/* plain links, so the server sees the new session on the next page */}
+            <a className="btn btn-ink" href="/dashboard">
+              See your briefs
+              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            </a>
+            <a className="btn btn-quiet" href="/">
               Return to the home page
-            </Link>
+            </a>
           </div>
         </div>
         {preview}
@@ -371,12 +448,34 @@ export default function BriefForm({ start }: { start: BriefStart }) {
           <label className="bf-label" htmlFor="bf-mail">
             Your email address
           </label>
-          <input id="bf-mail" className="bf-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
-          <p className="bf-help">We&rsquo;ll send a link to confirm it&rsquo;s you before homeowners can write to you</p>
+          <input
+            id="bf-mail"
+            className="bf-input"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            readOnly={Boolean(user)}
+            placeholder="you@example.com"
+            autoComplete="email"
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          <p className="bf-help">
+            {user
+              ? 'You’re signed in, so messages about this brief go to your account'
+              : 'We’ll email you an 8-digit code to confirm it’s you, then your brief is posted. It’s never shown on your brief'}
+          </p>
+          {failure && (
+            <p className="bf-error" role="alert">
+              {failure}
+            </p>
+          )}
           <div className="bf-submit">
-            <button className="btn btn-ink" type="submit">
-              Post your brief
-              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+            <button className="btn btn-ink" type="submit" disabled={busy}>
+              {busy ? 'One moment' : 'Post your brief'}
+              {!busy && <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />}
             </button>
           </div>
         </Stop>

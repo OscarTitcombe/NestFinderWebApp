@@ -35,14 +35,10 @@
 .opt[aria-pressed='true'] { background: #15201b; color: #fbfcfa; cursor: default; }
 .opt:focus-visible { outline: 2px solid #15201b; outline-offset: 2px; }
 
-/* the new design has its own bar along the bottom, so sit above it where the two would meet */
-@media (max-width: 1199px) {
-  .isNew { bottom: 64px; }
-}
 @media (max-width: 639px) {
   .label { display: none; }
 }
-/* on a phone the new design keeps one row at the bottom: its note on the left, this on the right, both thumb-sized */
+/* on a phone the new design keeps the bottom of the screen clear for this, and it is thumb-sized */
 @media (max-width: 899px) {
   .isNew {
     right: max(12px, env(safe-area-inset-right, 0px));

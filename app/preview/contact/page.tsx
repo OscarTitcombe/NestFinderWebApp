@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import ContactForm from '../_components/ContactForm'
 import { display, mono } from '../_components/fonts'
-import { Footer, Nav, PreviewBar } from '../_components/Sections'
+import { Footer, Nav } from '../_components/Sections'
 import '../preview.css'
 
 export const metadata: Metadata = {
@@ -10,10 +10,7 @@ export const metadata: Metadata = {
   alternates: { canonical: '/contact' },
 }
 
-/**
- * Design preview of a new contact page. It does not replace /contact, and nothing typed into it is sent.
- */
-export default function ContactPreviewPage() {
+export default function ContactPage() {
   return (
     <div className={`nfp ${display.variable} ${mono.variable}`}>
       <Nav base="/" />
@@ -25,7 +22,6 @@ export default function ContactPreviewPage() {
         <ContactForm />
       </main>
       <Footer />
-      <PreviewBar note="Design preview, nothing is sent" options={[]} links={[{ label: 'Landing page', href: '/' }]} />
     </div>
   )
 }

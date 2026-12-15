@@ -1,11 +1,11 @@
 import Link from 'next/link'
 import { ArrowRight, Check, Lock, Plus } from 'lucide-react'
+import { AccountLink, SignOut } from './Account'
 import { DISTRICTS, money, range } from './data'
-import PreviewChip from './PreviewChip'
 
 const icon = { size: 18, strokeWidth: 1.5, 'aria-hidden': true } as const
 
-/** `base` is where the landing page lives, so the section links also work from the other preview pages. */
+/** `base` is where the landing page lives, so the section links also work from the other pages. */
 export function Nav({ base = '' }: { base?: string }) {
   return (
     <header className="nav">
@@ -21,9 +21,7 @@ export function Nav({ base = '' }: { base?: string }) {
           <a href={`${base}#questions`}>Questions</a>
         </nav>
         <div className="nav-end">
-          <Link href="/signin" className="nav-signin">
-            Sign in
-          </Link>
+          <AccountLink />
           <Link href="/buy" className="btn btn-ink btn-sm">
             Post a brief
           </Link>
@@ -55,43 +53,10 @@ export function AppNav({ current, unread = 0 }: { current: 'briefs' | 'inbox'; u
           </Link>
         </nav>
         <div className="nav-end">
-          <Link href="/signin" className="nav-signin">
-            Sign out
-          </Link>
+          <SignOut />
         </div>
       </div>
     </header>
-  )
-}
-
-/** Preview-only: the bar at the bottom of each preview page, for flipping between its states. */
-export function PreviewBar({
-  note = 'Design preview, nothing is saved',
-  options,
-  links,
-}: {
-  note?: string
-  options: { label: string; href: string; current: boolean }[]
-  links: { label: string; href: string }[]
-}) {
-  return (
-    <>
-      {/* on small screens the note leaves the bar and stays in the corner, so it is never hidden */}
-      <PreviewChip note={note} />
-      <nav id="nf-options" className="switch glass" aria-label="Preview states">
-      <span className="switch-note">{note}</span>
-      {options.map((o) => (
-        <Link key={o.href} className="switch-opt" href={o.href} aria-current={o.current ? 'true' : undefined}>
-          {o.label}
-        </Link>
-      ))}
-      {links.map((l) => (
-        <Link key={l.href} className={options.length ? 'switch-link' : 'switch-opt'} href={l.href}>
-          {l.label}
-        </Link>
-      ))}
-      </nav>
-    </>
   )
 }
 

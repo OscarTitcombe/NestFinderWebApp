@@ -8,15 +8,11 @@ export const metadata: Metadata = {
   alternates: { canonical: '/privacy' },
 }
 
-/**
- * Design preview of the privacy policy. It does not replace /privacy. The text is copied from the live page as it stands,
- * including the address it still leaves blank.
- */
-export default function PrivacyPreviewPage() {
+/** The privacy policy. The address it should give is still blank in the wording. */
+export default function PrivacyPage() {
   return (
     <Legal
       title="Privacy policy"
-      other={{ label: 'Terms', href: '/terms' }}
       sections={[
         {
           id: 'collect',

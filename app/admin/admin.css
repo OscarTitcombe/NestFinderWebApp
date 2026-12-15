@@ -1,0 +1,146 @@
+/* The admin area, in the new design. Scoped under .nfp like preview.css, which supplies the palette, type, nav, buttons,
+   the sign-in card and the inbox rows this page reuses. Only what is particular to the admin area is here. */
+
+.nfp.ad-root { min-height: 100svh; }
+.nfp.ad-root .mk-head { padding-bottom: 8px; }
+.nfp .ad .ac-head .btn { gap: 8px; }
+.nfp .btn:disabled { opacity: 0.5; cursor: default; }
+.nfp .ad-nav .code { flex: none; }
+.nfp .ad-nav .nav-bar { gap: 8px; padding: 0 6px 0 12px; }
+.nfp .ad-nav .brand-name { display: none; }
+
+/* ---------- Sections ---------- */
+.nfp .ad-tabs {
+  margin-top: 28px; display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%;
+  position: relative; border-radius: 16px; background: rgba(21, 32, 27, 0.05); overflow-x: auto; scrollbar-width: none;
+}
+.nfp .ad-tabs::-webkit-scrollbar { display: none; }
+.nfp .ad-tabs button {
+  flex: none; height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: none; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink-2); white-space: nowrap;
+  transition: background-color 0.16s var(--ease), color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+.nfp .ad-tabs button:hover { color: var(--ink); }
+.nfp .ad-tabs button[aria-pressed='true'] { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: 0 0 0 1px var(--hair), 0 2px 6px -2px rgba(21, 32, 27, 0.2); }
+.nfp .ad-tabs button > .mono:not(.nav-count) { font-size: 12px; color: var(--ink-3); }
+
+/* ---------- Overview ---------- */
+.nfp .ad-tiles { list-style: none; margin: 24px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.nfp .ad-tile {
+  width: 100%; border: 0; text-align: left; cursor: pointer; display: grid; gap: 4px; padding: 18px 20px;
+  border-radius: 20px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair);
+  transition: background-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+.nfp .ad-tile:hover { background: #fff; box-shadow: inset 0 0 0 1px var(--hair-strong); }
+.nfp .ad-tile-name { font-size: 14px; color: var(--ink-2); }
+.nfp .ad-tile b { font-size: 40px; line-height: 1.05; letter-spacing: -0.035em; font-weight: 600; }
+.nfp .ad-tile-sub { font-size: 14px; color: var(--ink-3); }
+.nfp .ad-tile-sub[data-on='true'] { color: var(--accent-deep); font-weight: 500; }
+
+.nfp .ad-over { margin-top: 12px; display: grid; gap: 12px; }
+.nfp .ad-panel { min-width: 0; border-radius: 24px; padding: 20px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); }
+.nfp .ad-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.nfp .ad-panel-head h2 { font-size: 20px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 600; }
+.nfp .ad-link { flex: none; border: 0; background: none; padding: 0; font-size: 14px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.nfp .ad-panel ul { list-style: none; margin: 12px -8px -8px; padding: 0; }
+.nfp .ad-panel li + li { border-top: 1px solid var(--hair); }
+.nfp .ad-none { margin-top: 12px; font-size: 15px; color: var(--ink-2); }
+.nfp .ad-mini { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; display: grid; gap: 2px; padding: 12px 8px; border-radius: 12px; transition: background-color 0.16s var(--ease); }
+.nfp .ad-mini:hover { background: rgba(21, 32, 27, 0.04); }
+.nfp .ad-mini-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.nfp .ad-mini-top b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nfp .ad-mini-when { margin-left: auto; flex: none; font-size: 13px; color: var(--ink-3); }
+.nfp .ad-mini-text { font-size: 14px; line-height: 1.45; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Search and status, above every list ---------- */
+.nfp .ad-tools { margin-top: 20px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.nfp .ad-tools .ib-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.nfp .ad-select {
+  -webkit-appearance: none; appearance: none; height: 48px; padding: 0 40px 0 14px; border: 0; border-radius: 14px; cursor: pointer;
+  background: rgba(21, 32, 27, 0.04) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%234a5751' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;
+  box-shadow: inset 0 0 0 1px var(--hair-strong); font: inherit; font-size: 15px; color: var(--ink);
+  transition: box-shadow 0.16s var(--ease), background-color 0.16s var(--ease);
+}
+.nfp .ad-select:focus-visible { outline: none; background-color: #fff; box-shadow: inset 0 0 0 2px var(--accent-deep); }
+.nfp .ad-select:disabled { opacity: 0.5; cursor: default; }
+.nfp .ad-select.is-sm { height: 36px; padding: 0 32px 0 12px; border-radius: 10px; font-size: 14px; background-position: right 10px center; }
+.nfp .ad .ib-scope { margin-top: 12px; }
+.nfp .ad .mk-none { margin-top: 16px; }
+
+/* ---------- Briefs and accounts ---------- */
+.nfp .ad-rows { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.nfp .ad-brief, .nfp .ad-account { display: grid; gap: 16px; padding: 20px; border-radius: 20px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); }
+.nfp .ad-brief-main { min-width: 0; }
+.nfp .ad-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-3); }
+.nfp .ad-budget { margin-top: 12px; font-size: 26px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 600; }
+.nfp .ad-kind { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--ink-2); }
+.nfp .ad-kind > span:first-child { margin-right: 8px; }
+.nfp .ad-note { margin-top: 12px; line-height: 1.45; max-width: 44em; text-wrap: pretty; overflow-wrap: anywhere; }
+.nfp .ad-by { margin-top: 12px; font-size: 14px; color: var(--ink-3); overflow-wrap: anywhere; }
+.nfp .ad-by b { font-weight: 500; color: var(--ink-2); }
+.nfp .ad-acts, .nfp .ad-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nfp .ad-acts .btn-sm { gap: 6px; }
+.nfp .ad-confirm p { margin-right: 4px; font-size: 14px; color: var(--ink); }
+
+.nfp .ad-who { min-width: 0; }
+.nfp .ad-who > p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.nfp .ad-who b { font-weight: 500; overflow-wrap: anywhere; }
+.nfp .ad-who .ad-by { margin-top: 4px; }
+.nfp .ad-num { font-size: 14px; color: var(--ink-2); }
+.nfp .ad-num b { margin-right: 6px; font-size: 18px; font-weight: 600; color: var(--ink); }
+.nfp .ad-account { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; align-items: center; }
+.nfp .ad-account .ad-who, .nfp .ad-account .btn { grid-column: 1 / -1; }
+.nfp .ad-account .btn { justify-self: start; }
+
+/* ---------- Messages and contact forms: a list, and the one you opened beside it ---------- */
+.nfp .ad-split { margin-top: 16px; display: grid; gap: 16px; align-items: start; }
+.nfp .ad-detail { min-width: 0; border-radius: 24px; padding: 20px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair-strong), 0 24px 48px -36px rgba(21, 32, 27, 0.3); }
+.nfp .ad-detail .ib-read-when { padding-right: 0; }
+.nfp .ad-detail .ad-by { margin-top: 4px; }
+.nfp .ad-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.nfp .ad-pick { color: var(--ink-2); }
+.nfp .ad-wide { width: 100%; height: 48px; border-radius: 14px; }
+.nfp .ad-facts { margin: 0; padding-top: 20px; border-top: 1px solid var(--hair); display: grid; gap: 12px; }
+.nfp .ad-facts div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; font-size: 15px; }
+.nfp .ad-facts dt { color: var(--ink-3); }
+.nfp .ad-facts dd { margin: 0; overflow-wrap: anywhere; }
+.nfp .ad-fields { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--hair); display: grid; gap: 20px; }
+.nfp .ad-fields .ad-select { width: 100%; }
+.nfp .ad-fields textarea { resize: vertical; }
+.nfp .ad-detail .ad-acts, .nfp .ad-detail .ad-confirm { margin-top: 16px; }
+.nfp .ad-detail .ad-acts { justify-content: space-between; }
+
+/* ---------- "Saved", or what went wrong ---------- */
+.nfp .ad-notice {
+  position: fixed; z-index: 70; left: 50%; bottom: max(16px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  max-width: calc(100vw - 32px); padding: 12px 16px; border-radius: 14px; background: var(--ink); color: #fbfcfa;
+  font-size: 14px; font-weight: 500; text-align: center; box-shadow: 0 16px 40px -20px rgba(21, 32, 27, 0.6); animation: nfp-fade 0.2s var(--ease) backwards;
+}
+.nfp .ad-notice[data-bad='true'] { background: #9a3b26; }
+
+@media (max-width: 899px) {
+  /* on a phone the one you opened takes the place of the list */
+  .nfp .ad-split[data-open='true'] .ib-list, .nfp .ad-split[data-open='false'] .ad-detail { display: none; }
+}
+@media (min-width: 720px) {
+  .nfp .ad-nav .nav-bar { gap: 12px; padding: 0 10px 0 16px; }
+  .nfp .ad-nav .brand-name { display: inline; }
+  .nfp .ad-tools { grid-template-columns: minmax(0, 360px) auto; justify-content: start; gap: 12px; }
+  .nfp .ad-over { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nfp .ad-panel { padding: 24px; }
+  .nfp .ad-account { grid-template-columns: minmax(0, 1fr) 148px 172px auto; gap: 24px; padding: 16px 20px; }
+  .nfp .ad-account .ad-who, .nfp .ad-account .btn { grid-column: auto; }
+}
+@media (min-width: 900px) {
+  .nfp .ad-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .nfp .ad-tile { padding: 20px 24px; }
+  .nfp .ad-tile b { font-size: 48px; }
+  .nfp .ad-brief { grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; padding: 24px; }
+  .nfp .ad-brief .ad-confirm { justify-content: flex-end; max-width: 260px; }
+  .nfp .ad-split { grid-template-columns: minmax(0, 1fr) 440px; gap: 24px; }
+  .nfp .ad-detail { position: sticky; top: 88px; max-height: calc(100svh - 104px); overflow-y: auto; padding: 28px; }
+  .nfp .ad-back { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1099px) {
+  .nfp .ad-split { grid-template-columns: minmax(0, 1fr) 380px; }
+}

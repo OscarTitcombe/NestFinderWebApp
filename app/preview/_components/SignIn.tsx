@@ -1,45 +1,56 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { requestOtpCode } from '@/lib/supabase/auth'
+import CodeEntry from './CodeEntry'
 import { Head } from './Market'
-import { SAMPLE_EMAIL } from './account-data'
+import { problem } from './briefs'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const DIGITS = 8
 
 /**
  * Sign in with an emailed code, in two steps: your email, then the eight digits.
- * Nothing is sent from this preview, and any eight digits lead to the sample dashboard.
+ * `next` is where to go afterwards. `email` fills the first step in, and `send` asks for the code straight away,
+ * which is how the links in our emails arrive.
  */
-export default function SignIn({ start }: { start: 'email' | 'code' }) {
-  const router = useRouter()
-  const [step, setStep] = useState(start)
-  const [email, setEmail] = useState(start === 'code' ? SAMPLE_EMAIL : '')
-  const [code, setCode] = useState('')
-  const [focus, setFocus] = useState(false)
+export default function SignIn({ next, email: given = '', send = false }: { next: string; email?: string; send?: boolean }) {
+  const [step, setStep] = useState<'email' | 'code'>('email')
+  const [email, setEmail] = useState(given)
   const [error, setError] = useState('')
-  const [resent, setResent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const asked = useRef(false)
+
+  const request = async (address: string) => {
+    setBusy(true)
+    setError('')
+    try {
+      await requestOtpCode(address)
+      setStep('code')
+    } catch (err) {
+      setError(problem(err, 'We couldn’t send your code. Please try again in a moment'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!send || asked.current || !EMAIL.test(given.trim())) return
+    asked.current = true
+    request(given.trim())
+    // only on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const sendCode = (event: React.FormEvent) => {
     event.preventDefault()
+    if (busy) return
     if (!EMAIL.test(email.trim())) {
       setError('Enter your email address, like you@example.com')
       return
     }
-    setError('')
-    setStep('code')
-  }
-
-  const verify = (event: React.FormEvent) => {
-    event.preventDefault()
-    if (code.length !== DIGITS) {
-      setError(`Enter all ${DIGITS} digits of your code`)
-      return
-    }
-    router.push('/dashboard')
+    request(email.trim())
   }
 
   return (
@@ -75,9 +86,9 @@ export default function SignIn({ start }: { start: 'email' | 'code' }) {
                   {error}
                 </p>
               )}
-              <button className="btn btn-ink" type="submit">
-                Send me a code
-                <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+              <button className="btn btn-ink" type="submit" disabled={busy}>
+                {busy ? 'Sending your code' : 'Send me a code'}
+                {!busy && <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />}
               </button>
             </form>
             <p className="si-foot">
@@ -91,9 +102,7 @@ export default function SignIn({ start }: { start: 'email' | 'code' }) {
               className="si-back"
               onClick={() => {
                 setStep('email')
-                setCode('')
                 setError('')
-                setResent(false)
               }}
             >
               <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -101,57 +110,10 @@ export default function SignIn({ start }: { start: 'email' | 'code' }) {
             </button>
             <h1 className="display">Enter your code</h1>
             <p className="si-lede">
-              We&rsquo;d send an 8-digit code to <b>{email.trim()}</b>
+              We&rsquo;ve sent an 8-digit code to <b>{email.trim()}</b>
             </p>
-            <form className="si-form" onSubmit={verify} noValidate>
-              <label className="si-code">
-                <span className="bf-label">8-digit code</span>
-                <span className="si-cells" aria-hidden="true">
-                  {Array.from({ length: DIGITS }, (_, i) => (
-                    <span key={i} className="si-cell mono" data-on={focus && i === Math.min(code.length, DIGITS - 1)}>
-                      {code[i] ?? ''}
-                    </span>
-                  ))}
-                </span>
-                <input
-                  value={code}
-                  onChange={(e) => {
-                    setCode(e.target.value.replace(/\D/g, '').slice(0, DIGITS))
-                    if (error) setError('')
-                  }}
-                  onFocus={() => setFocus(true)}
-                  onBlur={() => setFocus(false)}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={DIGITS}
-                  autoFocus
-                />
-              </label>
-              {error && (
-                <p className="bf-error" role="alert">
-                  {error}
-                </p>
-              )}
-              <button className="btn btn-ink" type="submit">
-                Sign in
-                <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </form>
-            <p className="si-foot">
-              {resent ? (
-                'A new code would be on its way now'
-              ) : (
-                <>
-                  Nothing arrived?{' '}
-                  <button type="button" onClick={() => setResent(true)}>
-                    Send a new code
-                  </button>
-                </>
-              )}
-            </p>
-            <p className="si-preview">
-              <b>Nothing was sent.</b> In this design preview, any 8 digits sign you in to a sample account.
-            </p>
+            {/* a full page load, so the server sees the new session before it decides what to show */}
+            <CodeEntry email={email.trim()} action="Sign in" onDone={() => window.location.assign(next)} />
           </>
         )}
       </div>

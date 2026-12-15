@@ -3,9 +3,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
-import { bedRange, isFlat } from './Market'
-import { DISTRICTS, range } from './data'
-import { MORE_BRIEFS } from './market-data'
+import { count, isFlat, type Buyer } from './briefs'
+import { range } from './data'
 
 const TYPES: [string, string][] = [
   ['house', 'House'],
@@ -52,11 +51,9 @@ const pounds = (n: number) => `£${n.toLocaleString('en-GB')}`
 /**
  * A homeowner describes their home, and the buyers who would want it are counted as they go.
  * It replaces the old seven screens and the "calculating" wait with one page and a live answer.
- * Sample buyers only; nothing typed here is saved.
+ * Nothing typed here is saved or shown to anyone.
  */
-export default function Quiz({ index }: { index: number }) {
-  const district = DISTRICTS[index]
-  const briefs = [...district.briefs, ...(MORE_BRIEFS[district.code] ?? [])]
+export default function Quiz({ code, buyers: briefs }: { code: string; buyers: Buyer[] }) {
   const [type, setType] = useState('')
   const [beds, setBeds] = useState(0)
   const [price, setPrice] = useState(600000)
@@ -67,18 +64,18 @@ export default function Quiz({ index }: { index: number }) {
   const [features, setFeatures] = useState<string[]>([])
 
   const matches = briefs.filter((b) => {
-    const [bedMin, bedMax] = bedRange(b.beds)
     return (
-      (type === '' || type === 'other' || type === 'bungalow' || (type === 'flat') === isFlat(b.type)) &&
-      (beds === 0 || (beds >= 5 ? bedMax >= 5 : bedMin <= beds && bedMax >= beds)) &&
+      (type === '' || type === 'other' || b.kind === 'any' || b.kind === 'other' || (type === 'bungalow' ? b.kind === 'bungalow' || b.kind === 'house' : (type === 'flat') === isFlat(b.kind))) &&
+      (beds === 0 || (beds >= 5 ? b.bedMax >= 5 : b.bedMin <= beds && b.bedMax >= beds)) &&
       // a price is taken as 15% either way, the same allowance the live site uses
       (!priced || (price * 0.85 <= b.max && price * 1.15 >= b.min))
     )
   })
   const narrowed = type !== '' || beds !== 0 || priced
   const n = matches.length
-  const market = `/market?postcode=${district.code}`
-  const cta = !narrowed || n === 0 ? `See all ${briefs.length} buyers` : n === 1 ? 'See this buyer' : `See these ${n} buyers`
+  const market = `/market?postcode=${code}`
+  const all = briefs.length === 1 ? 'See the buyer' : `See all ${briefs.length} buyers`
+  const cta = !narrowed || n === 0 ? all : n === 1 ? 'See this buyer' : `See these ${n} buyers`
 
   return (
     <div className="bf qz wrap">
@@ -130,21 +127,21 @@ export default function Quiz({ index }: { index: number }) {
       <aside className="bf-preview qz-side" aria-label="Buyers who match" aria-live="polite">
         <div className="bf-photo" aria-hidden="true" />
         <p className="bf-preview-title">
-          Buyers looking in {district.name}, {district.code}
+          Buyers looking in {code}
         </p>
         <div className="bf-card glass">
           <div className="qz-count">
             <b className="display tnum">{n}</b>
             <span>
-              of {briefs.length} buyers
+              of {count(briefs.length, 'buyer')}
               <br />
-              {!narrowed ? 'are looking here' : n > 0 ? 'want a home like this' : 'match all of that'}
+              {!narrowed ? (briefs.length === 1 ? 'is looking here' : 'are looking here') : n === 1 ? 'wants a home like this' : n > 0 ? 'want a home like this' : 'match all of that'}
             </span>
           </div>
           {!narrowed ? (
             <p className="qz-say">Answer a question and this narrows to the buyers who&rsquo;d want your home.</p>
           ) : n === 0 ? (
-            <p className="qz-say">Nobody fits every answer yet. Loosen one, or see everyone looking in {district.code}.</p>
+            <p className="qz-say">Nobody fits every answer yet. Loosen one, or see everyone looking in {code}.</p>
           ) : (
             <ul className="qz-list">
               {matches.slice(0, 3).map((b) => (

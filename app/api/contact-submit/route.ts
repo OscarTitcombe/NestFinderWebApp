@@ -43,8 +43,10 @@ export async function POST(request: NextRequest) {
       }
     )
     
-    // Insert contact submission (RLS policy allows anonymous inserts)
-    const { data, error } = await supabase
+    // Insert contact submission (RLS policy allows anonymous inserts).
+    // Do not chain .select() here: only admins may read contact_submissions,
+    // so asking for the row back makes the insert fail for every visitor.
+    const { error } = await supabase
       .from('contact_submissions')
       .insert([
         {
@@ -54,9 +56,7 @@ export async function POST(request: NextRequest) {
           status: 'new'
         }
       ])
-      .select()
-      .single()
-    
+
     if (error) {
       console.error('Error saving contact submission:', error)
       return NextResponse.json(
@@ -69,7 +69,6 @@ export async function POST(request: NextRequest) {
       { 
         success: true, 
         message: 'Contact form submitted successfully',
-        id: data.id,
         remaining: rateLimitResult.remaining
       },
       { status: 201 }
