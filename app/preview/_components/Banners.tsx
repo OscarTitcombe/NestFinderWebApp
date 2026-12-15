@@ -157,7 +157,7 @@ export default function Banner({ districts }: { districts: Busy[] }) {
           </form>
           {districts.length > 1 && (
             <div className="tries">
-              <span>Looking now in</span>
+              <span>Try</span>
               {districts.map((d, i) => (
                 <button
                   key={d.code}
@@ -172,7 +172,7 @@ export default function Banner({ districts }: { districts: Busy[] }) {
             </div>
           )}
           <p className={`hint${warn ? ' is-warn' : ''}`} aria-live="polite">
-            {warn || (district ? `${count(district.count, 'buyer')} looking in ${district.code}` : 'Looking is free, and you don’t need an account')}
+            {warn || (district ? `${count(district.count, 'buyer')} looking in ${district.place ?? district.code}` : 'Looking is free, and you don’t need an account')}
           </p>
         </>
       ) : (

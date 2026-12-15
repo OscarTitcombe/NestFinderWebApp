@@ -9,7 +9,7 @@ import { ArrowRight, ChevronDown, MapPin, X } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
 import { requestOtpCode } from '@/lib/supabase/auth'
 import CodeEntry from './CodeEntry'
-import { OUTWARD, isFlat, problem, sceneFor, type Buyer } from './briefs'
+import { OUTWARD, isFlat, placeFor, problem, sceneFor, type Buyer } from './briefs'
 import { money, range } from './data'
 import { SCENES } from './scenes'
 
@@ -164,6 +164,7 @@ function Start({ code, invalid, failed, popular }: { code?: string; invalid: boo
 /* ---------- The buyers looking in one district ---------- */
 function Results({ code, buyers: briefs, open }: { code: string; buyers: Buyer[]; open?: string }) {
   const scene = SCENES[sceneFor(code)]
+  const place = placeFor(code)
   const opened = briefs.find((b) => b.id === open)
 
   const [beds, setBeds] = useState('0')
@@ -217,9 +218,10 @@ function Results({ code, buyers: briefs, open }: { code: string; buyers: Buyer[]
         <Head scene={sceneFor(code)}>
           <p className="mk-where">
             <span className="code mono">{code}</span>
+            {place && `${place.name}, ${place.city}`}
           </p>
           <h1 className="display">
-            {briefs.length === 1 ? '1 buyer is' : `${briefs.length} buyers are`} looking in {code}
+            {briefs.length === 1 ? '1 buyer is' : `${briefs.length} buyers are`} looking in {place?.name ?? code}
           </h1>
           <p className="ban-sub">
             {briefs.length === 1
@@ -374,7 +376,7 @@ export function Compose({ buyer }: { buyer: Buyer }) {
   const { user } = useAuth()
   const [message, setMessage] = useState('')
   const [email, setEmail] = useState('')
-  const [stage, setStage] = useState<'write' | 'code' | 'sent'>('write')
+  const [stage, setStage] = useState<'write' | 'code' | 'sent' | 'example'>('write')
   const [busy, setBusy] = useState(false)
   const [emailed, setEmailed] = useState(false)
   const [error, setError] = useState('')
@@ -414,6 +416,8 @@ export function Compose({ buyer }: { buyer: Buyer }) {
     event.preventDefault()
     if (busy) return
     if (message.trim().length < 10) return setError('Write a little more, so the buyer knows what you’re offering')
+    // an example buyer has nobody behind it: say so before any code is emailed, rather than pretend to send
+    if (buyer.sample) return setStage('example')
     if (user) return send()
     if (!EMAIL.test(email.trim())) return setError('Enter your email address, so the buyer can reply to you')
     setBusy(true)
@@ -426,6 +430,18 @@ export function Compose({ buyer }: { buyer: Buyer }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (stage === 'example') {
+    return (
+      <div className="m-sent" role="status">
+        <p>
+          <b>This is an example brief, so your message wasn&rsquo;t sent.</b> NestFinder is just getting started, and the
+          example buyers show how it works. Real buyers&rsquo; briefs appear here as they&rsquo;re posted, and those you can
+          write to.
+        </p>
+      </div>
+    )
   }
 
   if (stage === 'sent') {

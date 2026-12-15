@@ -4,6 +4,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { DISTRICTS } from './data'
 
 export interface Buyer {
   id: string
@@ -26,11 +27,15 @@ export interface Buyer {
   timing: string
   /** 'Yesterday', '3 days ago' */
   posted: string
+  /** an example buyer, not a real one: see samples.ts */
+  sample?: boolean
 }
 
 /** A postcode district and the buyers looking in it. */
 export interface Busy {
   code: string
+  /** 'Battersea, London', for the districts we have a name for */
+  place?: string
   count: number
   buyers: Buyer[]
 }
@@ -166,8 +171,19 @@ export function busiest(buyers: Buyer[], limit: number): Busy[] {
     .slice(0, limit)
 }
 
-/** Which of the four aerial photographs a district is shown with. The same district always gets the same one. */
+/** 'Battersea, London' for the districts we have a name for. */
+export function placeFor(code: string) {
+  const district = DISTRICTS.find((d) => d.code === code)
+  return district && { name: district.name, city: district.city }
+}
+
+/**
+ * Which of the four aerial photographs a district is shown with. The four example districts each have their own;
+ * any other district always gets the same one of the four.
+ */
 export function sceneFor(code: string) {
+  const own = DISTRICTS.findIndex((d) => d.code === code)
+  if (own >= 0) return own
   let sum = 0
   for (const letter of code) sum += letter.charCodeAt(0)
   return sum % 4
